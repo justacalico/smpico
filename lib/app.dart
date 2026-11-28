@@ -256,7 +256,11 @@ void _showNotifications(BuildContext context) {
                   Icons.cloud_download,
                   j.state == 'failed' ? EZColors.bad : EZColors.accent,
                   j.title,
-                  j.error ?? j.state,
+                  j.state == 'torbox_fetching'
+                      ? (j.torboxStage == 'stalled'
+                            ? t.torboxStalled
+                            : t.torboxFetching)
+                      : (j.error ?? j.state),
                 ),
               for (final j in Installer.instance.jobs)
                 _notifRow(

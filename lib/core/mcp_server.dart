@@ -550,11 +550,19 @@ class McpServer extends ChangeNotifier {
                 'id': j.id,
                 'title': j.title,
                 'state': j.state,
+                'source': j.source,
                 'progress': j.progress,
                 'fileName': j.fileName,
                 'receivedBytes': j.received,
                 'totalBytes': j.total,
                 'error': j.error,
+                if (j.state == 'torbox_fetching')
+                  'torbox': {
+                    'stage': j.torboxStage ?? 'fetching',
+                    'progress': j.torboxProgress,
+                    'speed': j.torboxSpeed,
+                    'eta': j.torboxEta,
+                  },
               },
           ],
         };

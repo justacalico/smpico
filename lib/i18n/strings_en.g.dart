@@ -968,6 +968,33 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	/// en: 'TorBox paused: {arg1}'
 	String torboxKeyPausedNotice({required Object arg1}) => 'TorBox paused: ${arg1}';
+
+	/// en: 'On cache miss'
+	String get torboxOnMiss => 'On cache miss';
+
+	/// en: 'Wait for TorBox to fetch the file, or download from the original link right away'
+	String get torboxOnMissHint => 'Wait for TorBox to fetch the file, or download from the original link right away';
+
+	/// en: 'Fetch it with TorBox'
+	String get torboxOnMissFetch => 'Fetch it with TorBox';
+
+	/// en: 'Download from original link'
+	String get torboxOnMissOriginal => 'Download from original link';
+
+	/// en: 'TorBox fetch'
+	String get torboxFetching => 'TorBox fetch';
+
+	/// en: 'Stalled'
+	String get torboxStalled => 'Stalled';
+
+	/// en: 'Download from original link instead'
+	String get torboxDownloadOriginalInstead => 'Download from original link instead';
+
+	/// en: 'ETA {arg1}'
+	String torboxEta({required Object arg1}) => 'ETA ${arg1}';
+
+	/// en: 'Retry'
+	String get retry => 'Retry';
 }
 
 /// The flat map containing all translations for locale <en>.
@@ -1286,6 +1313,15 @@ extension on Translations {
 			'torboxSourceTorBox' => 'TorBox',
 			'torboxSourceOriginal' => 'Original link',
 			'torboxKeyPausedNotice' => ({required Object arg1}) => 'TorBox paused: ${arg1}',
+			'torboxOnMiss' => 'On cache miss',
+			'torboxOnMissHint' => 'Wait for TorBox to fetch the file, or download from the original link right away',
+			'torboxOnMissFetch' => 'Fetch it with TorBox',
+			'torboxOnMissOriginal' => 'Download from original link',
+			'torboxFetching' => 'TorBox fetch',
+			'torboxStalled' => 'Stalled',
+			'torboxDownloadOriginalInstead' => 'Download from original link instead',
+			'torboxEta' => ({required Object arg1}) => 'ETA ${arg1}',
+			'retry' => 'Retry',
 			_ => null,
 		};
 	}

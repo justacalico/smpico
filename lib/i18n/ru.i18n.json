@@ -311,5 +311,14 @@
   "torboxKeyInvalid": "Недействительный ключ",
   "torboxSourceTorBox": "TorBox",
   "torboxSourceOriginal": "Исходная ссылка",
-  "torboxKeyPausedNotice": "TorBox приостановлен: {arg1}"
+  "torboxKeyPausedNotice": "TorBox приостановлен: {arg1}",
+  "torboxOnMiss": "Если нет в кэше TorBox",
+  "torboxOnMissHint": "Ждать загрузки через TorBox или сразу скачивать по исходной ссылке",
+  "torboxOnMissFetch": "Загрузить через TorBox",
+  "torboxOnMissOriginal": "Скачать по исходной ссылке",
+  "torboxFetching": "Загрузка в TorBox",
+  "torboxStalled": "Приостановлено",
+  "torboxDownloadOriginalInstead": "Скачать по исходной ссылке",
+  "torboxEta": "Осталось {arg1}",
+  "retry": "Повторить"
 }
