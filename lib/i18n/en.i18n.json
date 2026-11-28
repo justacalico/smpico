@@ -318,5 +318,6 @@
   "torboxStalled": "Stalled",
   "torboxDownloadOriginalInstead": "Download from original link instead",
   "torboxEta": "ETA {arg1}",
+  "torboxFallbackNotice": "TorBox couldn't deliver this file ({arg1}), so it's using the original link instead",
   "retry": "Retry"
 }

@@ -359,6 +359,7 @@ class TranslationsRu with BaseTranslations<AppLocale, Translations> implements T
 	@override String get torboxStalled => 'Приостановлено';
 	@override String get torboxDownloadOriginalInstead => 'Скачать по исходной ссылке';
 	@override String torboxEta({required Object arg1}) => 'Осталось ${arg1}';
+	@override String torboxFallbackNotice({required Object arg1}) => 'TorBox не смог отдать файл (${arg1}), поэтому используется исходная ссылка';
 	@override String get retry => 'Повторить';
 }
 
@@ -686,6 +687,7 @@ extension on TranslationsRu {
 			'torboxStalled' => 'Приостановлено',
 			'torboxDownloadOriginalInstead' => 'Скачать по исходной ссылке',
 			'torboxEta' => ({required Object arg1}) => 'Осталось ${arg1}',
+			'torboxFallbackNotice' => ({required Object arg1}) => 'TorBox не смог отдать файл (${arg1}), поэтому используется исходная ссылка',
 			'retry' => 'Повторить',
 			_ => null,
 		};

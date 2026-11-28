@@ -356,6 +356,7 @@ class TranslationsZhCn with BaseTranslations<AppLocale, Translations> implements
 	@override String get torboxStalled => '已停滞';
 	@override String get torboxDownloadOriginalInstead => '改用原始链接下载';
 	@override String torboxEta({required Object arg1}) => '预计 ${arg1}';
+	@override String torboxFallbackNotice({required Object arg1}) => 'TorBox 无法提供此文件（${arg1}），已改用原始链接';
 	@override String get retry => '重试';
 }
 
@@ -683,6 +684,7 @@ extension on TranslationsZhCn {
 			'torboxStalled' => '已停滞',
 			'torboxDownloadOriginalInstead' => '改用原始链接下载',
 			'torboxEta' => ({required Object arg1}) => '预计 ${arg1}',
+			'torboxFallbackNotice' => ({required Object arg1}) => 'TorBox 无法提供此文件（${arg1}），已改用原始链接',
 			'retry' => '重试',
 			_ => null,
 		};

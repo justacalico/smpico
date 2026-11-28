@@ -121,6 +121,195 @@ void main() {
     },
   );
 
+  test('restored download keeps why it left TorBox', () async {
+    server.originalFiles['fell-back.zip'] = utf8.encode('fell-back');
+    final downloads = Downloads(downloadsDir: tmp);
+    await File(p.join(tmp.path, 'downloads.json')).writeAsString(
+      jsonEncode([
+        {
+          'id': '1',
+          'title': 'Fell Back',
+          'url': server.originalFileUrl('fell-back.zip'),
+          'kind': 'direct',
+          'fileName': 'fell-back.zip',
+          'source': 'original',
+          'fallbackReason': 'failed (Processing)',
+        },
+      ]),
+    );
+
+    await downloads.init();
+    final job = downloads.jobs.single;
+    expect(job.fallbackReason, 'failed (Processing)');
+    await waitForTerminalState(job);
+    expect(job.state, 'done');
+    expect(job.fallbackReason, 'failed (Processing)');
+  });
+
+  test(
+    'remove deletes the partial .part file but keeps finished downloads',
+    () async {
+      final downloads = Downloads(
+        downloadsDir: tmp,
+        dio: Dio(BaseOptions(connectTimeout: const Duration(seconds: 5))),
+      );
+
+      // A failed download with partial bytes on disk (as cancel leaves it).
+      final failed = await downloads.enqueue(
+        title: 'Gone Game',
+        url: server.originalFileUrl('gone-game.zip'),
+        kind: 'direct',
+      );
+      await waitForTerminalState(failed);
+      expect(failed.state, 'failed');
+      expect(failed.fileName, isNotNull);
+      final part = File(p.join(tmp.path, '${failed.fileName}.part'));
+      await part.writeAsBytes([1, 2, 3]);
+
+      // A finished download next to it.
+      server.originalFiles['kept-game.zip'] = utf8.encode('kept');
+      final done = await downloads.enqueue(
+        title: 'Kept Game',
+        url: server.originalFileUrl('kept-game.zip'),
+        kind: 'direct',
+      );
+      await waitForTerminalState(done);
+      expect(done.state, 'done');
+
+      await downloads.remove(failed);
+      expect(await part.exists(), isFalse);
+      expect(downloads.jobs, isNot(contains(failed)));
+
+      await downloads.remove(done);
+      expect(await File(done.outPath!).exists(), isTrue);
+      expect(downloads.jobs, isNot(contains(done)));
+    },
+  );
+
+  test(
+    'TorBox CDN transfer failing partway deletes its partial before falling back',
+    () async {
+      await Settings.instance.set('torbox_api_key', 'secret-key-123');
+      await Settings.instance.set('torbox_on_miss', 'original');
+      final origBytes = utf8.encode('original-bytes-after-cdn-drop');
+      server.originalFiles['drop-game.zip'] = origBytes;
+      server.cdnFiles['torbox-drop.zip'] = List<int>.generate(
+        4096,
+        (i) => i % 256,
+      );
+      server.cdnTruncated.add('torbox-drop.zip');
+
+      server.apiHandlers['webdl/createwebdownload'] = (_) =>
+          const FakeJsonResponse(
+            body: {
+              'success': true,
+              'error': null,
+              'detail': 'ok',
+              'data': {'webdownload_id': 77},
+            },
+          );
+      server.apiHandlers['webdl/mylist'] = (_) => const FakeJsonResponse(
+        body: {
+          'success': true,
+          'error': null,
+          'detail': 'ok',
+          'data': {
+            'id': 77,
+            'name': 'torbox-drop.zip',
+            'download_state': 'cached',
+            'download_finished': true,
+            'download_present': true,
+            'progress': 1,
+            'error': null,
+            'files': [
+              {
+                'id': 1,
+                'name': 'torbox-drop.zip',
+                'short_name': 'torbox-drop.zip',
+                'size': 4096,
+              },
+            ],
+          },
+        },
+      );
+      server.apiHandlers['webdl/requestdl'] = (_) => FakeJsonResponse(
+        body: {
+          'success': true,
+          'error': null,
+          'detail': 'ok',
+          'data': server.cdnFileUrl('torbox-drop.zip'),
+        },
+      );
+
+      final downloads = Downloads(
+        downloadsDir: tmp,
+        torbox: TorBoxClient(baseUrl: server.apiBase),
+      );
+      final job = await downloads.enqueue(
+        title: 'Drop Game',
+        url: server.originalFileUrl('drop-game.zip'),
+        kind: 'direct',
+      );
+      await waitForTerminalState(job);
+
+      expect(job.state, 'done');
+      expect(job.source, 'original');
+      expect(job.fallbackReason, isNotNull);
+      expect(await File(job.outPath!).readAsBytes(), origBytes);
+      expect(server.requestsTo('/cdn/torbox-drop.zip'), isNotEmpty);
+      // No TorBox partial left behind.
+      final leftovers = tmp
+          .listSync()
+          .where((e) => e.path.endsWith('.part'))
+          .toList();
+      expect(leftovers, isEmpty);
+    },
+  );
+
+  test(
+    'speed drops to 0 while a connection stalls, without waiting for bytes',
+    () async {
+      final payload = List<int>.generate(256 * 1024, (i) => i % 256);
+      server.originalFiles['stall-game.zip'] = payload;
+      final resume = Completer<void>();
+      server.originalStalls['stall-game.zip'] = resume;
+
+      final downloads = Downloads(
+        downloadsDir: tmp,
+        speedSampleInterval: const Duration(milliseconds: 50),
+      );
+      final job = await downloads.enqueue(
+        title: 'Stall Game',
+        url: server.originalFileUrl('stall-game.zip'),
+        kind: 'direct',
+      );
+
+      Future<void> waitFor(bool Function() cond) async {
+        final deadline = DateTime.now().add(const Duration(seconds: 5));
+        while (!cond()) {
+          if (DateTime.now().isAfter(deadline)) {
+            fail('timed out: state=${job.state} speed=${job.speed}');
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      }
+
+      // first half arrives: a speed shows up
+      await waitFor(() => job.speed > 0);
+      expect(job.state, 'downloading');
+      // then the connection goes quiet: speed falls to 0 with no new chunks
+      await waitFor(() => job.speed == 0);
+      expect(job.state, 'downloading');
+      expect(job.received, lessThan(payload.length));
+
+      resume.complete();
+      await waitForTerminalState(job);
+      expect(job.state, 'done');
+      expect(job.speed, 0);
+      expect(await File(job.outPath!).readAsBytes(), payload);
+    },
+  );
+
   test(
     'resumes partial download with Range when supported, and restarts when unsupported',
     () async {
@@ -1635,8 +1824,14 @@ void main() {
         var polls = 0;
         var triggerError = false;
         final stalledSeen = Completer<void>();
-        server.apiHandlers['webdl/mylist'] = (_) {
+        final bypassFlags = <String?>[];
+        final logs = <String>[];
+        final oldDebugPrint = debugPrint;
+        debugPrint = (String? m, {int? wrapWidth}) => logs.add(m ?? '');
+        addTearDown(() => debugPrint = oldDebugPrint);
+        server.apiHandlers['webdl/mylist'] = (req) {
           polls++;
+          bypassFlags.add(req.queryParameters['bypass_cache']);
           if (triggerError) {
             return const FakeJsonResponse(
               body: {
@@ -1709,6 +1904,18 @@ void main() {
         expect(job.source, 'original');
         expect(job.fallbackReason, 'failed (Processing)');
         expect(await File(job.outPath!).readAsBytes(), origBytes);
+
+        // Every status poll bypasses TorBox's response cache.
+        expect(bypassFlags, isNotEmpty);
+        expect(bypassFlags, everyElement('true'));
+
+        // The fetch phase is logged: creation, then each state change once.
+        expect(logs, contains(contains('torbox job created: webId=305')));
+        expect(
+          logs.where((l) => l.contains('stalled: "stalled (no seeds)"')),
+          hasLength(1),
+        );
+        expect(logs, contains(contains('torbox fetch failed for webId=305')));
       },
     );
   });

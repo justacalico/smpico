@@ -553,7 +553,7 @@ class _DownloadCardState extends State<_DownloadCard> {
         (isTorBoxFetching
             ? torboxFetchSubtitle(j)
             : j.state == 'downloading'
-            ? '${fmtBytes(j.received)} / ${j.total > 0 ? fmtBytes(j.total) : '?'}'
+            ? transferSubtitle(j)
             : (j.outPath ?? j.url));
     final progressValue = isTorBoxFetching
         ? (j.torboxProgress > 0 ? j.torboxProgress : null)
@@ -600,14 +600,7 @@ class _DownloadCardState extends State<_DownloadCard> {
                       ),
                       if (j.fallbackReason != null &&
                           j.fallbackReason!.isNotEmpty)
-                        Text(
-                          j.fallbackReason!,
-                          style: EZText.hint.copyWith(
-                            color: EZColors.warn,
-                            fontSize: 10,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        TorBoxFallbackNote(reason: j.fallbackReason!, fontSize: 11),
                     ],
                   ),
                 ),

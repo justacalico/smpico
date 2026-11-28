@@ -993,6 +993,9 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// en: 'ETA {arg1}'
 	String torboxEta({required Object arg1}) => 'ETA ${arg1}';
 
+	/// en: 'TorBox couldn't deliver this file ({arg1}), so it's using the original link instead'
+	String torboxFallbackNotice({required Object arg1}) => 'TorBox couldn\'t deliver this file (${arg1}), so it\'s using the original link instead';
+
 	/// en: 'Retry'
 	String get retry => 'Retry';
 }
@@ -1321,6 +1324,7 @@ extension on Translations {
 			'torboxStalled' => 'Stalled',
 			'torboxDownloadOriginalInstead' => 'Download from original link instead',
 			'torboxEta' => ({required Object arg1}) => 'ETA ${arg1}',
+			'torboxFallbackNotice' => ({required Object arg1}) => 'TorBox couldn\'t deliver this file (${arg1}), so it\'s using the original link instead',
 			'retry' => 'Retry',
 			_ => null,
 		};

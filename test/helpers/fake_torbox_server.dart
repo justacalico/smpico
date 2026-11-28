@@ -47,6 +47,13 @@ class FakeTorBoxServer {
   final Map<String, List<int>> originalFiles = {};
   final Map<String, List<int>> cdnFiles = {};
 
+  /// Original-hoster file names that stall halfway: the first half is sent,
+  /// then nothing until the completer completes, then the rest.
+  final Map<String, Completer<void>> originalStalls = {};
+
+  /// CDN file names whose response drops the connection halfway through.
+  final Set<String> cdnTruncated = {};
+
   /// Toggleable HTTP `Range` support for `/hoster/...` and `/cdn/...`.
   bool rangeSupported = true;
 
@@ -108,11 +115,20 @@ class FakeTorBoxServer {
     final path = req.uri.path;
     if (path.startsWith('/hoster/')) {
       final name = Uri.decodeComponent(path.substring('/hoster/'.length));
+      final stall = originalStalls[name];
+      if (stall != null && originalFiles[name] != null) {
+        await _serveStalled(req, originalFiles[name]!, stall.future);
+        return;
+      }
       await _serveFile(req, originalFiles[name], headers['range']);
       return;
     }
     if (path.startsWith('/cdn/')) {
       final name = Uri.decodeComponent(path.substring('/cdn/'.length));
+      if (cdnTruncated.contains(name) && cdnFiles[name] != null) {
+        await _serveTruncated(req, cdnFiles[name]!);
+        return;
+      }
       await _serveFile(req, cdnFiles[name], headers['range']);
       return;
     }
@@ -124,6 +140,34 @@ class FakeTorBoxServer {
 
     req.response.statusCode = HttpStatus.notFound;
     await req.response.close();
+  }
+
+  /// Send half of [bytes], wait for [resume], then send the rest.
+  Future<void> _serveStalled(
+    HttpRequest req,
+    List<int> bytes,
+    Future<void> resume,
+  ) async {
+    final res = req.response;
+    res.statusCode = HttpStatus.ok;
+    res.headers.contentLength = bytes.length;
+    final half = bytes.length ~/ 2;
+    res.add(bytes.sublist(0, half));
+    await res.flush();
+    await resume;
+    res.add(bytes.sublist(half));
+    await res.close();
+  }
+
+  /// Send headers for the full file, half its bytes, then drop the socket.
+  Future<void> _serveTruncated(HttpRequest req, List<int> bytes) async {
+    final res = req.response;
+    res.statusCode = HttpStatus.ok;
+    res.headers.contentLength = bytes.length;
+    final socket = await res.detachSocket();
+    socket.add(bytes.sublist(0, bytes.length ~/ 2));
+    await socket.flush();
+    socket.destroy();
   }
 
   Future<void> _serveFile(

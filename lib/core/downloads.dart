@@ -28,6 +28,10 @@ class DownloadJob extends ChangeNotifier {
   double progress = 0;
   int received = 0;
   int total = 0;
+
+  /// Current transfer speed in bytes/s (smoothed), 0 when not transferring.
+  /// Not persisted.
+  int speed = 0;
   String? error;
   String? outPath;
 
@@ -65,6 +69,7 @@ class DownloadJob extends ChangeNotifier {
   int _torboxPollGen = 0;
   int? _torboxFileId;
   String? _torboxFileName;
+  String? _torboxLastLoggedState;
 
   CancelToken cancelToken = CancelToken();
 
@@ -80,6 +85,7 @@ class Downloads extends ChangeNotifier {
     TorBoxClient? torbox,
     DateTime Function()? clock,
     this._torboxPollInterval = const Duration(seconds: 5),
+    this._speedSampleInterval = const Duration(seconds: 1),
   }) : _dio =
            dio ??
            Dio(
@@ -96,6 +102,7 @@ class Downloads extends ChangeNotifier {
   final Dio _dio;
   final TorBoxClient _torbox;
   final Duration _torboxPollInterval;
+  final Duration _speedSampleInterval;
 
   TorBoxClient get torbox => _torbox;
 
@@ -198,6 +205,7 @@ class Downloads extends ChangeNotifier {
       job.fileName = m['fileName'] as String?;
       job.source = m['source'] == 'torbox' ? 'torbox' : 'original';
       job.torboxId = (m['torboxId'] as num?)?.toInt();
+      job.fallbackReason = m['fallbackReason'] as String?;
       final opts = m['installAfter'];
       if (opts is Map) job.installAfter = _optionsFromMap(opts);
 
@@ -247,6 +255,7 @@ class Downloads extends ChangeNotifier {
             'fileName': j.fileName,
             'source': j.source,
             'torboxId': j.torboxId,
+            if (j.fallbackReason != null) 'fallbackReason': j.fallbackReason,
             'state': j.state == 'torbox_fetching'
                 ? 'torbox_fetching'
                 : 'waiting',
@@ -412,7 +421,10 @@ class Downloads extends ChangeNotifier {
     if (job.torboxId != null) {
       webId = job.torboxId!;
     } else {
-      if (!await _torbox.isSupported(job.url)) return null;
+      if (!await _torbox.isSupported(job.url)) {
+        dlog('torbox skipped: host not supported for ${job.title}');
+        return null;
+      }
 
       final onMiss = Settings.instance.get<String>('torbox_on_miss', 'fetch');
       final created = await _torbox.createWebDownload(
@@ -426,6 +438,10 @@ class Downloads extends ChangeNotifier {
       }
       webId = created.data!;
       job.torboxId = webId;
+      dlog(
+        'torbox job created: webId=$webId for ${job.title} '
+        '(on miss: $onMiss)',
+      );
     }
 
     int fileId;
@@ -451,6 +467,7 @@ class Downloads extends ChangeNotifier {
       if (status.stage == TorBoxStage.fetching ||
           status.stage == TorBoxStage.stalled) {
         _applyTorBoxFetchStatus(job, status);
+        _logTorBoxState(job, webId, status);
         job.source = 'torbox';
         job.state = 'torbox_fetching';
         job.fallbackReason = null;
@@ -520,6 +537,20 @@ class Downloads extends ChangeNotifier {
     return false;
   }
 
+  /// Log the TorBox fetch state when it changes, so a long fetch shows up
+  /// in the log instead of looking frozen.
+  void _logTorBoxState(DownloadJob job, int webId, TorBoxWebStatus status) {
+    final key = '${status.stage.name}|${status.downloadState}';
+    if (job._torboxLastLoggedState == key) return;
+    job._torboxLastLoggedState = key;
+    final pct = (status.progress * 100).toStringAsFixed(0);
+    dlog(
+      'torbox webId=$webId ${status.stage.name}: '
+      '"${status.downloadState}" $pct% '
+      'speed=${status.speed}B/s eta=${status.eta}s',
+    );
+  }
+
   void _applyTorBoxFetchStatus(DownloadJob job, TorBoxWebStatus status) {
     job.torboxStage = status.stage.name;
     job.torboxProgress = status.progress;
@@ -567,10 +598,12 @@ class Downloads extends ChangeNotifier {
       final webId = job.torboxId;
       if (webId == null) return;
 
+      // Bypass TorBox's response cache: a cached mylist can report a stale
+      // "processing" state for minutes after the fetch has already failed.
       final statusRes = await _torbox.getStatus(
         webId,
         apiKey: apiKey,
-        bypassCache: false,
+        bypassCache: true,
       );
       if (job.state != 'torbox_fetching' ||
           job._torboxPollGen != gen ||
@@ -588,6 +621,7 @@ class Downloads extends ChangeNotifier {
         _fallbackFromFetch(job);
         return;
       }
+      _logTorBoxState(job, webId, status);
       if (status.stage == TorBoxStage.ready) {
         job._torboxFileId = status.primaryFileId;
         job._torboxFileName = status.fileName;
@@ -691,6 +725,25 @@ class Downloads extends ChangeNotifier {
     var received = offset;
     job.received = offset;
     var lastNotify = 0;
+    var sampleAt = DateTime.now().millisecondsSinceEpoch;
+    var sampleBytes = received;
+    job.speed = 0;
+    // Sample speed on a timer, not per chunk: a stalled connection sends no
+    // chunks, and the card must still drop to 0 instead of freezing on the
+    // last speed until the receive timeout fires.
+    final speedTimer = Timer.periodic(_speedSampleInterval, (_) {
+      final at = DateTime.now().millisecondsSinceEpoch;
+      final elapsed = at - sampleAt;
+      if (elapsed <= 0) return;
+      final inst = (received - sampleBytes) * 1000 ~/ elapsed;
+      // smoothed so the number doesn't jitter; a dead window reads as 0
+      job.speed = inst == 0 || job.speed == 0
+          ? inst
+          : (inst * 0.3 + job.speed * 0.7).round();
+      sampleAt = at;
+      sampleBytes = received;
+      job._notify();
+    });
     try {
       await for (final chunk in res.data!.stream) {
         await raf.writeFrom(chunk);
@@ -705,6 +758,8 @@ class Downloads extends ChangeNotifier {
         }
       }
     } finally {
+      speedTimer.cancel();
+      job.speed = 0;
       await raf.close();
     }
     if (job.total > 0 && received < job.total) {
@@ -744,6 +799,9 @@ class Downloads extends ChangeNotifier {
           );
           dlog('torbox transfer failed, falling back to original: $safe');
           job.fallbackReason = safe;
+          // The original link starts a fresh file under its own name, so
+          // the TorBox partial would never be resumed or cleaned up.
+          await _deletePart(job, 'torbox partial dropped');
           job.source = 'original';
           job.fileName = null;
           job.received = 0;
@@ -911,10 +969,34 @@ class Downloads extends ChangeNotifier {
     _pump();
   }
 
-  void remove(DownloadJob job) {
+  /// Drop [job] from the queue and delete its partial `.part` file, if any.
+  ///
+  /// [cancel] keeps the `.part` so Retry can resume; removing is where the
+  /// download is given up, so the partial bytes go too. A finished file is
+  /// never touched. An active job is cancelled first.
+  Future<void> remove(DownloadJob job) async {
+    const active = {'waiting', 'torbox_fetching', 'downloading', 'unpacking'};
+    if (active.contains(job.state)) await cancel(job);
     jobs.remove(job);
     notifyListeners();
     _persist();
+    await _deletePart(job, 'download removed');
+  }
+
+  /// Delete [job]'s partial `.part` file, if it has one. [why] prefixes the
+  /// log line. Errors are logged, never thrown.
+  Future<void> _deletePart(DownloadJob job, String why) async {
+    final name = job.fileName;
+    if (name == null) return;
+    final part = File(p.join(job.targetDir.path, '$name.part'));
+    try {
+      if (await part.exists()) {
+        await part.delete();
+        dlog('$why: ${job.title}, deleted ${part.path}');
+      }
+    } catch (e) {
+      dlog('$why: ${job.title}, could not delete ${part.path}: $e');
+    }
   }
 
   /// Unpack an archive (zip via archive package, rar/7z via tools).

@@ -317,5 +317,6 @@
   "torboxStalled": "已停滞",
   "torboxDownloadOriginalInstead": "改用原始链接下载",
   "torboxEta": "预计 {arg1}",
+  "torboxFallbackNotice": "TorBox 无法提供此文件（{arg1}），已改用原始链接",
   "retry": "重试"
 }

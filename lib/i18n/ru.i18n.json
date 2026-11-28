@@ -320,5 +320,6 @@
   "torboxStalled": "Приостановлено",
   "torboxDownloadOriginalInstead": "Скачать по исходной ссылке",
   "torboxEta": "Осталось {arg1}",
+  "torboxFallbackNotice": "TorBox не смог отдать файл ({arg1}), поэтому используется исходная ссылка",
   "retry": "Повторить"
 }

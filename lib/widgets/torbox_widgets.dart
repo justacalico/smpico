@@ -18,6 +18,56 @@ String torboxFetchSubtitle(DownloadJob j) {
   return parts.join(' · ');
 }
 
+/// Subtitle text for a job transferring bytes: received / total, speed, ETA.
+String transferSubtitle(DownloadJob j) {
+  final parts = <String>[
+    '${fmtBytes(j.received)} / ${j.total > 0 ? fmtBytes(j.total) : '?'}',
+  ];
+  if (j.speed > 0) {
+    parts.add('${fmtBytes(j.speed)}/s');
+    if (j.total > j.received) {
+      final eta = (j.total - j.received) ~/ j.speed;
+      parts.add(t.torboxEta(arg1: formatTorBoxEta(eta)));
+    }
+  }
+  return parts.join(' · ');
+}
+
+/// Explains why a download left TorBox for the original link, e.g. TorBox
+/// itself failed the file. Shown under the progress line, so it reads as
+/// context for the running download rather than as an error.
+class TorBoxFallbackNote extends StatelessWidget {
+  final String reason;
+  final double fontSize;
+  const TorBoxFallbackNote({
+    super.key,
+    required this.reason,
+    this.fontSize = 10,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final text = t.torboxFallbackNotice(arg1: reason);
+    return Tooltip(
+      message: text,
+      child: Row(
+        children: [
+          Icon(Icons.info_outline, size: fontSize + 2, color: EZColors.warn),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              text,
+              style: EZText.hint.copyWith(fontSize: fontSize),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Format an ETA in seconds as a compact human-readable duration.
 String formatTorBoxEta(int seconds) {
   if (seconds < 60) return '${seconds}s';
