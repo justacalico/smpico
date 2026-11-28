@@ -75,13 +75,12 @@ class DownloadJob extends ChangeNotifier {
 
 class Downloads extends ChangeNotifier {
   Downloads({
-    Directory? downloadsDir,
+    this._downloadsDir,
     Dio? dio,
     TorBoxClient? torbox,
     DateTime Function()? clock,
-    Duration torboxPollInterval = const Duration(seconds: 5),
-  }) : _downloadsDir = downloadsDir,
-       _dio =
+    this._torboxPollInterval = const Duration(seconds: 5),
+  }) : _dio =
            dio ??
            Dio(
              BaseOptions(
@@ -90,8 +89,7 @@ class Downloads extends ChangeNotifier {
              ),
            ),
        _torbox = torbox ?? TorBoxClient(clock: clock),
-       _clock = clock ?? DateTime.now,
-       _torboxPollInterval = torboxPollInterval;
+       _clock = clock ?? DateTime.now;
 
   static final Downloads instance = Downloads();
 
