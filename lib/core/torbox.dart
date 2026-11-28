@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
 
@@ -147,6 +149,22 @@ class TorBoxClient {
 
   List<TorBoxHoster>? _hosters;
   DateTime? _hostersFetchedAt;
+  final Map<String, bool> _cacheStatus = {};
+  String? _cacheRejectedKey;
+  DateTime? _cacheCooldownUntil;
+
+  /// Lowercase hex MD5 of the original link string, matching TorBox's cache key.
+  static String linkHash(String url) =>
+      md5.convert(utf8.encode(url)).toString().toLowerCase();
+
+  /// Whether [url] is known to be a TorBox cache hit in this session.
+  bool isCached(String url) => _cacheStatus[url] == true;
+
+  /// All original links known to be TorBox cache hits in this session.
+  Set<String> get cachedUrls => {
+    for (final e in _cacheStatus.entries)
+      if (e.value) e.key,
+  };
 
   /// Redact sensitive values (API key, TorBox CDN download link, token query params)
   /// before logging or surfacing an error.
@@ -220,11 +238,135 @@ class TorBoxClient {
 
   Future<bool> isSupported(String url) async {
     final hosters = await getHosters();
+    return _matchesLiveHoster(url, hosters);
+  }
+
+  bool _matchesLiveHoster(String url, List<TorBoxHoster> hosters) {
     for (final h in hosters) {
       if (!h.status || h.regex == null) continue;
       if (h.regex!.hasMatch(url)) return true;
     }
     return false;
+  }
+
+  /// Batched cache check for [urls] matching a live TorBox hoster.
+  /// Results are kept in memory for the session so repeated checks avoid
+  /// redundant network requests.
+  Future<TorBoxResult<Set<String>>> checkCached(
+    Iterable<String> urls, {
+    required String apiKey,
+  }) async {
+    final unique = <String>{
+      for (final u in urls)
+        if (u.isNotEmpty) u,
+    };
+    if (unique.isEmpty) {
+      return const TorBoxResult(outcome: TorBoxOutcome.ok, data: <String>{});
+    }
+
+    if (_cacheRejectedKey != null && _cacheRejectedKey != apiKey) {
+      _cacheRejectedKey = null;
+    }
+    if (_cacheRejectedKey == apiKey) {
+      return const TorBoxResult(outcome: TorBoxOutcome.keyUnusable);
+    }
+    if (_cacheCooldownUntil != null) {
+      if (_clock().isBefore(_cacheCooldownUntil!)) {
+        return TorBoxResult(
+          outcome: TorBoxOutcome.rateLimited,
+          retryAt: _cacheCooldownUntil,
+        );
+      }
+      _cacheCooldownUntil = null;
+    }
+
+    final hosters = await getHosters();
+    final supported = [
+      for (final u in unique)
+        if (_matchesLiveHoster(u, hosters)) u,
+    ];
+    if (supported.isEmpty) {
+      return const TorBoxResult(outcome: TorBoxOutcome.ok, data: <String>{});
+    }
+
+    final toQuery = [
+      for (final u in supported)
+        if (!_cacheStatus.containsKey(u)) u,
+    ];
+    if (toQuery.isEmpty) {
+      return TorBoxResult(
+        outcome: TorBoxOutcome.ok,
+        data: {
+          for (final u in supported)
+            if (_cacheStatus[u] == true) u,
+        },
+      );
+    }
+
+    final hashes = [for (final u in toQuery) linkHash(u)];
+    try {
+      final res = await _dio.get<dynamic>(
+        '${_baseUrl}webdl/checkcached',
+        queryParameters: {
+          'hash': hashes.join(','),
+          'format': 'list',
+          'list_files': 'false',
+        },
+        options: Options(
+          headers: {'Authorization': 'Bearer $apiKey'},
+          validateStatus: (_) => true,
+        ),
+      );
+      final parsed = _parseEnvelope<Set<String>>(res, (data) {
+        final out = <String>{};
+        if (data is List) {
+          for (final item in data.whereType<Map>()) {
+            final h = item['hash'];
+            if (h is String && h.isNotEmpty) {
+              out.add(h.toLowerCase());
+            }
+          }
+        } else if (data is Map) {
+          for (final k in data.keys) {
+            if (k is String && k.isNotEmpty) {
+              out.add(k.toLowerCase());
+            }
+          }
+        }
+        return out;
+      });
+      if (!parsed.isOk) {
+        if (parsed.outcome == TorBoxOutcome.keyUnusable) {
+          _cacheRejectedKey = apiKey;
+        } else if (parsed.outcome == TorBoxOutcome.rateLimited) {
+          _cacheCooldownUntil =
+              parsed.retryAt ?? _clock().add(const Duration(minutes: 15));
+        }
+        return TorBoxResult<Set<String>>(
+          outcome: parsed.outcome,
+          errorCode: parsed.errorCode,
+          detail: parsed.detail,
+          retryAt: parsed.retryAt,
+        );
+      }
+
+      final cachedHashes = parsed.data ?? const <String>{};
+      for (final u in toQuery) {
+        _cacheStatus[u] = cachedHashes.contains(linkHash(u));
+      }
+      return TorBoxResult(
+        outcome: TorBoxOutcome.ok,
+        data: {
+          for (final u in supported)
+            if (_cacheStatus[u] == true) u,
+        },
+      );
+    } catch (e) {
+      return TorBoxResult(
+        outcome: TorBoxOutcome.other,
+        detail: redact('$e', apiKey: apiKey),
+      );
+    }
   }
 
   Future<TorBoxResult<int>> createWebDownload(

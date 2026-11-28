@@ -62,12 +62,28 @@ class Game {
   List<GameLink> links;
 
   /// Best link to queue: first working cloud link, else whatever is there.
-  GameLink? get bestDownloadLink => links.cast<GameLink?>().firstWhere(
-    (l) =>
-        l!.status == 'ok' &&
-        (l.kind == 'yandex' || l.kind == 'gdrive' || l.kind == 'sber'),
-    orElse: () => links.isNotEmpty ? links.first : null,
-  );
+  GameLink? get bestDownloadLink => bestDownloadLinkFor();
+
+  /// Best link to queue: prefers a TorBox cache-hit among working (`ok`) cloud
+  /// links when [cachedUrls] is provided, else the first working cloud link,
+  /// else whatever is there.
+  GameLink? bestDownloadLinkFor({Set<String> cachedUrls = const {}}) {
+    bool isWorkingCloud(GameLink l) =>
+        l.status == 'ok' &&
+        (l.kind == 'yandex' || l.kind == 'gdrive' || l.kind == 'sber');
+
+    if (cachedUrls.isNotEmpty) {
+      for (final l in links) {
+        if (isWorkingCloud(l) && cachedUrls.contains(l.url)) {
+          return l;
+        }
+      }
+    }
+    return links.cast<GameLink?>().firstWhere(
+      (l) => isWorkingCloud(l!),
+      orElse: () => links.isNotEmpty ? links.first : null,
+    );
+  }
 
   Game.fromRow(Map<String, Object?> r)
     : id = r['id'] as int,

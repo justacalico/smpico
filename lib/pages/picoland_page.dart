@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -563,10 +564,65 @@ class _GameCardState extends State<_GameCard> {
   }
 }
 
-class _GameDetails extends StatelessWidget {
+class _GameDetails extends StatefulWidget {
   final Game game;
   final VoidCallback onBack;
   const _GameDetails({required this.game, required this.onBack});
+
+  @override
+  State<_GameDetails> createState() => _GameDetailsState();
+}
+
+class _GameDetailsState extends State<_GameDetails> {
+  Set<String> _cachedUrls = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    _syncSessionCacheAndCheck();
+  }
+
+  @override
+  void didUpdateWidget(covariant _GameDetails oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.game.id != widget.game.id) {
+      _syncSessionCacheAndCheck();
+    }
+  }
+
+  void _syncSessionCacheAndCheck() {
+    final torbox = Downloads.instance.torbox;
+    _cachedUrls = {
+      for (final l in widget.game.links)
+        if (!l.isFolder && torbox.isCached(l.url)) l.url,
+    };
+    unawaited(_checkTorBoxCache(widget.game));
+  }
+
+  Future<void> _checkTorBoxCache(Game g) async {
+    final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
+    final enabled = Settings.instance.get<bool>('torbox_enabled', true);
+    if (apiKey.isEmpty || !enabled || Downloads.instance.torboxKeyNotice != null) {
+      return;
+    }
+    final urls = [
+      for (final l in g.links)
+        if (!l.isFolder && l.url.isNotEmpty) l.url,
+    ];
+    if (urls.isEmpty) return;
+
+    final res = await Downloads.instance.torbox.checkCached(
+      urls,
+      apiKey: apiKey,
+    );
+    if (!mounted || widget.game.id != g.id) return;
+    if (res.isOk && res.data != null) {
+      final merged = {..._cachedUrls, ...res.data!};
+      if (merged.length != _cachedUrls.length) {
+        setState(() => _cachedUrls = merged);
+      }
+    }
+  }
 
   Color _linkColor(String status) => switch (status) {
     'ok' => EZColors.accent,
@@ -576,7 +632,7 @@ class _GameDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final g = game;
+    final g = widget.game;
     return Padding(
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -587,7 +643,7 @@ class _GameDetails extends StatelessWidget {
                 t.backToCatalog,
                 icon: Icons.arrow_back,
                 height: 32,
-                onPressed: onBack,
+                onPressed: widget.onBack,
               ),
               const Spacer(),
               ListenableBuilder(
@@ -935,6 +991,30 @@ class _GameDetails extends StatelessWidget {
                 ],
               ),
             ),
+            if (!l.isFolder && _cachedUrls.contains(l.url))
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Tooltip(
+                  message: 'TorBox',
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: EZColors.accent.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: EZColors.accent.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: const Text(
+                      '⚡',
+                      style: TextStyle(fontSize: 11, height: 1.1),
+                    ),
+                  ),
+                ),
+              ),
             EZIconButton(
               Icons.copy,
               tooltip: t.copyLink,
@@ -996,7 +1076,7 @@ class _GameDetails extends StatelessWidget {
       );
       if (yes != true || !context.mounted) return;
     }
-    final link = g.bestDownloadLink;
+    final link = g.bestDownloadLinkFor(cachedUrls: _cachedUrls);
     if (link == null) {
       dlog('no usable link for ${g.title}');
       toast(context, t.noDownloadLinksOpenThePostIn);
