@@ -150,8 +150,47 @@ class TorBoxClient {
   List<TorBoxHoster>? _hosters;
   DateTime? _hostersFetchedAt;
   final Map<String, bool> _cacheStatus = {};
-  String? _cacheRejectedKey;
-  DateTime? _cacheCooldownUntil;
+  String? _rejectedKey;
+  DateTime? _cooldownUntil;
+
+  /// Clear any session key-rejection pause if [apiKey] differs from the
+  /// previously rejected key. Returns true if a rejection was cleared.
+  bool syncKey(String apiKey) {
+    if (_rejectedKey != null && _rejectedKey != apiKey) {
+      _rejectedKey = null;
+      return true;
+    }
+    return false;
+  }
+
+  /// Whether [apiKey] has been rejected during this session.
+  bool isKeyRejected(String apiKey) {
+    syncKey(apiKey);
+    return _rejectedKey != null && _rejectedKey == apiKey;
+  }
+
+  /// Active rate-limit cooldown timestamp, or null if not currently rate-limited.
+  DateTime? get rateLimitCooldownUntil {
+    if (_cooldownUntil != null && !_clock().isBefore(_cooldownUntil!)) {
+      _cooldownUntil = null;
+    }
+    return _cooldownUntil;
+  }
+
+  /// Whether TorBox is currently paused for this session (rejected key or
+  /// active rate-limit cooldown).
+  bool isPausedForKey(String apiKey) =>
+      isKeyRejected(apiKey) || rateLimitCooldownUntil != null;
+
+  /// Pause TorBox for this session until the key changes.
+  void recordKeyUnusable(String apiKey) {
+    _rejectedKey = apiKey;
+  }
+
+  /// Pause TorBox quietly until [retryAt] (or 15 minutes from now by default).
+  void recordRateLimited({DateTime? retryAt}) {
+    _cooldownUntil = retryAt ?? _clock().add(const Duration(minutes: 15));
+  }
 
   /// Lowercase hex MD5 of the original link string, matching TorBox's cache key.
   static String linkHash(String url) =>
@@ -264,20 +303,15 @@ class TorBoxClient {
       return const TorBoxResult(outcome: TorBoxOutcome.ok, data: <String>{});
     }
 
-    if (_cacheRejectedKey != null && _cacheRejectedKey != apiKey) {
-      _cacheRejectedKey = null;
-    }
-    if (_cacheRejectedKey == apiKey) {
+    if (isKeyRejected(apiKey)) {
       return const TorBoxResult(outcome: TorBoxOutcome.keyUnusable);
     }
-    if (_cacheCooldownUntil != null) {
-      if (_clock().isBefore(_cacheCooldownUntil!)) {
-        return TorBoxResult(
-          outcome: TorBoxOutcome.rateLimited,
-          retryAt: _cacheCooldownUntil,
-        );
-      }
-      _cacheCooldownUntil = null;
+    final cooldown = rateLimitCooldownUntil;
+    if (cooldown != null) {
+      return TorBoxResult(
+        outcome: TorBoxOutcome.rateLimited,
+        retryAt: cooldown,
+      );
     }
 
     final hosters = await getHosters();
@@ -337,10 +371,9 @@ class TorBoxClient {
       });
       if (!parsed.isOk) {
         if (parsed.outcome == TorBoxOutcome.keyUnusable) {
-          _cacheRejectedKey = apiKey;
+          recordKeyUnusable(apiKey);
         } else if (parsed.outcome == TorBoxOutcome.rateLimited) {
-          _cacheCooldownUntil =
-              parsed.retryAt ?? _clock().add(const Duration(minutes: 15));
+          recordRateLimited(retryAt: parsed.retryAt);
         }
         return TorBoxResult<Set<String>>(
           outcome: parsed.outcome,

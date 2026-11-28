@@ -1012,6 +1012,166 @@ void main() {
         expect(badRes.outcome, TorBoxOutcome.keyUnusable);
       },
     );
+
+    test(
+      'dismissing key notice keeps TorBox unusable and checkTorBoxCacheFor paused until key changes',
+      () async {
+        await Settings.instance.set('torbox_api_key', 'bad-dismiss-key');
+        server.originalFiles['d1.zip'] = utf8.encode('orig-d1');
+
+        server.apiHandlers['webdl/createwebdownload'] = (_) =>
+            const FakeJsonResponse(
+              statusCode: 401,
+              body: {
+                'success': false,
+                'error': 'BAD_TOKEN',
+                'detail': 'Invalid API token.',
+                'data': null,
+              },
+            );
+
+        final downloads = Downloads(
+          downloadsDir: tmp,
+          torbox: TorBoxClient(baseUrl: server.apiBase),
+        );
+
+        final j1 = await downloads.enqueue(
+          title: 'Dismiss Test',
+          url: server.originalFileUrl('d1.zip'),
+          kind: 'direct',
+        );
+        await waitForTerminalState(j1);
+        expect(downloads.torboxKeyNotice, 'Invalid API token.');
+        expect(downloads.isTorBoxUsable, isFalse);
+
+        // Dismissing the banner clears the notice, NOT the session pause.
+        downloads.dismissTorBoxKeyNotice();
+        expect(downloads.torboxKeyNotice, isNull);
+        expect(downloads.isTorBoxUsable, isFalse);
+
+        server.clearRequests();
+        final cached = await downloads.checkTorBoxCacheFor([
+          server.originalFileUrl('d2.zip'),
+        ]);
+        expect(cached, isEmpty);
+        expect(server.requests.where((r) => r.path.startsWith('/v1/api/')), isEmpty);
+      },
+    );
+
+    test(
+      'unified session pause: checkTorBoxCacheFor key rejection and rate limit pause downloads and vice versa',
+      () async {
+        var now = DateTime.utc(2026, 11, 28, 12, 0, 0);
+        await Settings.instance.set('torbox_api_key', 'bad-cache-key');
+        final origBytes = utf8.encode('orig-bytes');
+        server.originalFiles['u1.zip'] = origBytes;
+        server.originalFiles['u2.zip'] = origBytes;
+        server.originalFiles['u3.zip'] = origBytes;
+
+        // 1. Key rejection from checkTorBoxCacheFor sets notice and pauses downloads.
+        server.apiHandlers['webdl/checkcached'] = (_) => const FakeJsonResponse(
+          statusCode: 401,
+          body: {
+            'success': false,
+            'error': 'BAD_TOKEN',
+            'detail': 'Rejected during cache check',
+            'data': null,
+          },
+        );
+
+        final downloads = Downloads(
+          downloadsDir: tmp,
+          torbox: TorBoxClient(baseUrl: server.apiBase, clock: () => now),
+          clock: () => now,
+        );
+
+        final cached1 = await downloads.checkTorBoxCacheFor([
+          server.originalFileUrl('u1.zip'),
+        ]);
+        expect(cached1, isEmpty);
+        expect(downloads.torboxKeyNotice, 'Rejected during cache check');
+        expect(downloads.isTorBoxUsable, isFalse);
+
+        server.clearRequests();
+        final j1 = await downloads.enqueue(
+          title: 'Paused By Cache Reject',
+          url: server.originalFileUrl('u1.zip'),
+          kind: 'direct',
+        );
+        await waitForTerminalState(j1);
+        expect(j1.state, 'done');
+        expect(j1.source, 'original');
+        expect(server.requests.where((r) => r.path.startsWith('/v1/api/')), isEmpty);
+
+        // 2. Switching to a new key clears rejection; rate limit from checkTorBoxCacheFor pauses downloads.
+        await Settings.instance.set('torbox_api_key', 'rate-limited-key');
+        expect(downloads.isTorBoxUsable, isTrue);
+        expect(downloads.torboxKeyNotice, isNull);
+
+        server.apiHandlers['webdl/checkcached'] = (_) => const FakeJsonResponse(
+          statusCode: 429,
+          body: {
+            'success': false,
+            'error': 'RATE_LIMIT_EXCEEDED',
+            'detail': 'Too many requests',
+            'data': null,
+          },
+        );
+
+        final cached2 = await downloads.checkTorBoxCacheFor([
+          server.originalFileUrl('u2.zip'),
+        ]);
+        expect(cached2, isEmpty);
+        expect(downloads.torboxKeyNotice, isNull);
+        expect(downloads.isTorBoxUsable, isFalse);
+
+        server.clearRequests();
+        final j2 = await downloads.enqueue(
+          title: 'Paused By Cache Rate Limit',
+          url: server.originalFileUrl('u2.zip'),
+          kind: 'direct',
+        );
+        await waitForTerminalState(j2);
+        expect(j2.state, 'done');
+        expect(j2.source, 'original');
+        expect(server.requests.where((r) => r.path.startsWith('/v1/api/')), isEmpty);
+
+        // 3. Advance past cooldown -> rate limit from download pauses checkTorBoxCacheFor.
+        now = now.add(const Duration(minutes: 16));
+        expect(downloads.isTorBoxUsable, isTrue);
+
+        server.apiHandlers['webdl/createwebdownload'] = (_) =>
+            const FakeJsonResponse(
+              statusCode: 429,
+              body: {
+                'success': false,
+                'error': 'RATE_LIMIT_EXCEEDED',
+                'detail': '60 per 1 hour',
+                'data': null,
+              },
+            );
+        server.apiHandlers['webdl/checkcached'] = (_) => const FakeJsonResponse(
+          body: {'success': true, 'error': null, 'detail': 'ok', 'data': <Object>[]},
+        );
+
+        final j3 = await downloads.enqueue(
+          title: 'Triggers Download Rate Limit',
+          url: server.originalFileUrl('u3.zip'),
+          kind: 'direct',
+        );
+        await waitForTerminalState(j3);
+        expect(j3.state, 'done');
+        expect(j3.source, 'original');
+        expect(downloads.isTorBoxUsable, isFalse);
+
+        server.clearRequests();
+        final cached3 = await downloads.checkTorBoxCacheFor([
+          server.originalFileUrl('u3.zip'),
+        ]);
+        expect(cached3, isEmpty);
+        expect(server.requests.where((r) => r.path.startsWith('/v1/api/')), isEmpty);
+      },
+    );
   });
 
   group('TorBox fetch (cache miss)', () {
@@ -1869,6 +2029,145 @@ void main() {
         expect(server.requestsTo('/v1/api/webdl/createwebdownload'), isEmpty);
         expect(server.requestsTo('/v1/api/webdl/requestdl'), hasLength(1));
         expect(server.requestsTo('/v1/api/webdl/controlwebdownload'), hasLength(1));
+      },
+    );
+
+    test(
+      'TorBox fetch failure clears torboxId so retry creates a fresh TorBox entry',
+      () async {
+        await Settings.instance.set('torbox_api_key', 'secret-key-123');
+        final cdnBytes = utf8.encode('fresh-torbox-entry-after-fetch-fail');
+
+        var createCount = 0;
+        server.apiHandlers['webdl/createwebdownload'] = (_) {
+          createCount++;
+          return FakeJsonResponse(
+            body: {
+              'success': true,
+              'error': null,
+              'detail': 'ok',
+              'data': {'webdownload_id': createCount == 1 ? 405 : 406},
+            },
+          );
+        };
+
+        var poll405 = 0;
+        server.apiHandlers['webdl/mylist'] = (req) {
+          final id = int.parse(req.queryParameters['id']!);
+          if (id == 405) {
+            poll405++;
+            if (poll405 == 1) {
+              return const FakeJsonResponse(
+                body: {
+                  'success': true,
+                  'error': null,
+                  'detail': 'ok',
+                  'data': {
+                    'id': 405,
+                    'name': 'retry-fetch-fail.zip',
+                    'download_state': 'downloading',
+                    'download_finished': false,
+                    'download_present': false,
+                    'progress': 0.2,
+                    'download_speed': 1000,
+                    'eta': 60,
+                    'error': null,
+                    'files': <Object>[],
+                  },
+                },
+              );
+            }
+            // Fetch fails with empty error and empty download_state -> default fallback reason
+            return const FakeJsonResponse(
+              body: {
+                'success': true,
+                'error': null,
+                'detail': 'ok',
+                'data': {
+                  'id': 405,
+                  'name': 'retry-fetch-fail.zip',
+                  'download_state': '',
+                  'download_finished': true,
+                  'download_present': false,
+                  'progress': 1.0,
+                  'error': null,
+                  'files': <Object>[],
+                },
+              },
+            );
+          }
+          // Fresh webId 406 succeeds
+          return FakeJsonResponse(
+            body: {
+              'success': true,
+              'error': null,
+              'detail': 'ok',
+              'data': {
+                'id': 406,
+                'name': 'retry-fetch-fail.zip',
+                'download_state': 'cached',
+                'download_finished': true,
+                'download_present': true,
+                'progress': 1.0,
+                'error': null,
+                'files': [
+                  {
+                    'id': 0,
+                    'name': 'retry-fetch-fail.zip/retry-fetch-fail.zip',
+                    'short_name': 'retry-fetch-fail.zip',
+                    'size': cdnBytes.length,
+                  },
+                ],
+              },
+            },
+          );
+        };
+        server.apiHandlers['webdl/requestdl'] = (req) {
+          expect(req.queryParameters['web_id'], '406');
+          return FakeJsonResponse(
+            body: {
+              'success': true,
+              'error': null,
+              'detail': 'ok',
+              'data': server.cdnFileUrl('retry-fetch-fail.zip'),
+            },
+          );
+        };
+
+        final downloads = Downloads(
+          downloadsDir: tmp,
+          torbox: TorBoxClient(baseUrl: server.apiBase),
+          torboxPollInterval: const Duration(milliseconds: 20),
+        );
+
+        // First attempt: TorBox fetch fails AND original hoster is 404 -> job fails.
+        final job = await downloads.enqueue(
+          title: 'Retry Fetch Fail',
+          url: server.originalFileUrl('retry-fetch-fail.zip'),
+          kind: 'direct',
+        );
+        await waitForTerminalState(job);
+
+        expect(job.state, 'failed');
+        expect(job.torboxId, isNull);
+        expect(job.fallbackReason, 'TorBox fetch failed');
+
+        // Retry must create a fresh TorBox download (406), not reuse permanently failed 405.
+        server.clearRequests();
+        server.cdnFiles['retry-fetch-fail.zip'] = cdnBytes;
+        downloads.retry(job);
+        await waitForTerminalState(job);
+
+        expect(job.state, 'done');
+        expect(job.source, 'torbox');
+        expect(await File(job.outPath!).readAsBytes(), cdnBytes);
+        expect(server.requestsTo('/v1/api/webdl/createwebdownload'), hasLength(1));
+        expect(
+          server.requestsTo('/v1/api/webdl/mylist').every(
+            (r) => r.queryParameters['id'] == '406',
+          ),
+          isTrue,
+        );
       },
     );
   });

@@ -88,28 +88,51 @@ class Downloads extends ChangeNotifier {
                receiveTimeout: const Duration(minutes: 5),
              ),
            ),
-       _torbox = torbox ?? TorBoxClient(clock: clock),
-       _clock = clock ?? DateTime.now;
+       _torbox = torbox ?? TorBoxClient(clock: clock);
 
   static final Downloads instance = Downloads();
 
   final Directory? _downloadsDir;
   final Dio _dio;
   final TorBoxClient _torbox;
-  final DateTime Function() _clock;
   final Duration _torboxPollInterval;
 
   TorBoxClient get torbox => _torbox;
 
-  String? _rejectedTorBoxKey;
+  String? _noticedRejectedKey;
   String? _torboxKeyNotice;
-  DateTime? _torboxCooldownUntil;
 
   /// One-time notice shown in the download queue when TorBox rejected the key.
   /// Cleared automatically when the saved key changes.
   String? get torboxKeyNotice {
-    _syncKeyRejection();
+    _syncTorBoxKeyState();
     return _torboxKeyNotice;
+  }
+
+  /// Whether TorBox is enabled, has a saved API key, and is not currently
+  /// paused for this session (rejected key or rate-limit cooldown).
+  bool get isTorBoxUsable {
+    final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
+    _syncTorBoxKeyState(apiKey: apiKey);
+    final enabled = Settings.instance.get<bool>('torbox_enabled', true);
+    if (apiKey.isEmpty || !enabled) return false;
+    return !_torbox.isPausedForKey(apiKey);
+  }
+
+  /// Check TorBox cache for [urls] using the shared session pause state.
+  Future<Set<String>> checkTorBoxCacheFor(Iterable<String> urls) async {
+    final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
+    _syncTorBoxKeyState(apiKey: apiKey);
+    final enabled = Settings.instance.get<bool>('torbox_enabled', true);
+    if (apiKey.isEmpty || !enabled || _torbox.isPausedForKey(apiKey)) {
+      return const {};
+    }
+    final res = await _torbox.checkCached(urls, apiKey: apiKey);
+    if (!res.isOk) {
+      _recordTorBoxSessionError(res, apiKey);
+      return const {};
+    }
+    return res.data ?? const {};
   }
 
   void dismissTorBoxKeyNotice() {
@@ -121,22 +144,22 @@ class Downloads extends ChangeNotifier {
 
   /// Clear any session key-rejection pause if the saved key has changed.
   void syncTorBoxKey() {
-    if (_rejectedTorBoxKey == null) return;
-    final currentKey = Settings.instance.get<String>('torbox_api_key', '').trim();
-    if (currentKey != _rejectedTorBoxKey) {
-      _rejectedTorBoxKey = null;
-      _torboxKeyNotice = null;
+    if (_syncTorBoxKeyState()) {
       notifyListeners();
     }
   }
 
-  void _syncKeyRejection() {
-    if (_rejectedTorBoxKey == null) return;
-    final currentKey = Settings.instance.get<String>('torbox_api_key', '').trim();
-    if (currentKey != _rejectedTorBoxKey) {
-      _rejectedTorBoxKey = null;
+  bool _syncTorBoxKeyState({String? apiKey}) {
+    final currentKey =
+        apiKey ?? Settings.instance.get<String>('torbox_api_key', '').trim();
+    final clearedClient = _torbox.syncKey(currentKey);
+    var clearedNotice = false;
+    if (_noticedRejectedKey != null && _noticedRejectedKey != currentKey) {
+      _noticedRejectedKey = null;
       _torboxKeyNotice = null;
+      clearedNotice = true;
     }
+    return clearedClient || clearedNotice;
   }
 
   Future<Directory> _resolveDir() async =>
@@ -331,30 +354,38 @@ class Downloads extends ChangeNotifier {
     }
   }
 
-  Future<void> _handleTorBoxError(
-    DownloadJob job,
+  String? _recordTorBoxSessionError(
     TorBoxResult<dynamic> res,
     String apiKey,
-  ) async {
+  ) {
     final detail = res.detail != null
         ? TorBoxClient.redact(res.detail!, apiKey: apiKey)
         : null;
-    if (detail != null && detail.isNotEmpty) {
-      job.fallbackReason = detail;
-    }
     if (res.outcome == TorBoxOutcome.keyUnusable) {
-      if (_rejectedTorBoxKey != apiKey) {
-        _rejectedTorBoxKey = apiKey;
+      _torbox.recordKeyUnusable(apiKey);
+      if (_noticedRejectedKey != apiKey) {
+        _noticedRejectedKey = apiKey;
         _torboxKeyNotice = detail ?? 'TorBox API key was rejected';
         notifyListeners();
       }
       dlog('torbox paused (key unusable): ${res.errorCode}');
     } else if (res.outcome == TorBoxOutcome.rateLimited) {
-      _torboxCooldownUntil =
-          res.retryAt ?? _clock().add(const Duration(minutes: 15));
+      _torbox.recordRateLimited(retryAt: res.retryAt);
       dlog('torbox paused (rate limited): ${res.errorCode}');
     } else {
       dlog('torbox fallback (${res.outcome.name}): ${detail ?? res.errorCode}');
+    }
+    return detail;
+  }
+
+  Future<void> _handleTorBoxError(
+    DownloadJob job,
+    TorBoxResult<dynamic> res,
+    String apiKey,
+  ) async {
+    final detail = _recordTorBoxSessionError(res, apiKey);
+    if (detail != null && detail.isNotEmpty) {
+      job.fallbackReason = detail;
     }
   }
 
@@ -371,15 +402,10 @@ class Downloads extends ChangeNotifier {
     if (job._forceOriginal) return null;
 
     final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
+    _syncTorBoxKeyState(apiKey: apiKey);
     final enabled = Settings.instance.get<bool>('torbox_enabled', true);
-    if (apiKey.isEmpty || !enabled) return null;
-
-    _syncKeyRejection();
-    if (_rejectedTorBoxKey != null) return null;
-
-    if (_torboxCooldownUntil != null) {
-      if (_clock().isBefore(_torboxCooldownUntil!)) return null;
-      _torboxCooldownUntil = null;
+    if (apiKey.isEmpty || !enabled || _torbox.isPausedForKey(apiKey)) {
+      return null;
     }
 
     int webId;
@@ -419,22 +445,7 @@ class Downloads extends ChangeNotifier {
       }
 
       final status = statusRes.data!;
-      if (status.stage == TorBoxStage.failed) {
-        job.fallbackReason =
-            status.errorText ??
-            (status.downloadState.isNotEmpty
-                ? status.downloadState
-                : 'TorBox download failed');
-        dlog('torbox status failed for webId=$webId: ${job.fallbackReason}');
-        return null;
-      }
-      if (status.isMultiFile) {
-        job.fallbackReason = 'Multi-file item on TorBox';
-        dlog(
-          'torbox multi-file fallback for webId=$webId (${status.files.length} files)',
-        );
-        job.torboxId = null;
-        await _cleanupTorBox(webId, apiKey);
+      if (await _handleUnusableTorBoxStatus(job, status, webId, apiKey)) {
         return null;
       }
       if (status.stage == TorBoxStage.fetching ||
@@ -479,6 +490,34 @@ class Downloads extends ChangeNotifier {
       fileName: preferredFileName,
       apiKey: apiKey,
     );
+  }
+
+  Future<bool> _handleUnusableTorBoxStatus(
+    DownloadJob job,
+    TorBoxWebStatus status,
+    int webId,
+    String apiKey,
+  ) async {
+    if (status.stage == TorBoxStage.failed) {
+      job.fallbackReason =
+          status.errorText ??
+          (status.downloadState.isNotEmpty
+              ? status.downloadState
+              : 'TorBox fetch failed');
+      job.torboxId = null;
+      dlog('torbox fetch failed for webId=$webId: ${job.fallbackReason}');
+      return true;
+    }
+    if (status.isMultiFile) {
+      job.fallbackReason = 'Multi-file item on TorBox';
+      dlog(
+        'torbox multi-file fallback for webId=$webId (${status.files.length} files)',
+      );
+      job.torboxId = null;
+      await _cleanupTorBox(webId, apiKey);
+      return true;
+    }
+    return false;
   }
 
   void _applyTorBoxFetchStatus(DownloadJob job, TorBoxWebStatus status) {
@@ -545,27 +584,11 @@ class Downloads extends ChangeNotifier {
       }
 
       final status = statusRes.data!;
-      if (status.stage == TorBoxStage.failed) {
-        job.fallbackReason =
-            status.errorText ??
-            (status.downloadState.isNotEmpty
-                ? status.downloadState
-                : 'TorBox download failed');
-        dlog('torbox fetch failed for webId=$webId: ${job.fallbackReason}');
+      if (await _handleUnusableTorBoxStatus(job, status, webId, apiKey)) {
         _fallbackFromFetch(job);
         return;
       }
       if (status.stage == TorBoxStage.ready) {
-        if (status.isMultiFile) {
-          job.fallbackReason = 'Multi-file item on TorBox';
-          dlog(
-            'torbox multi-file fallback for webId=$webId (${status.files.length} files)',
-          );
-          job.torboxId = null;
-          await _cleanupTorBox(webId, apiKey);
-          _fallbackFromFetch(job);
-          return;
-        }
         job._torboxFileId = status.primaryFileId;
         job._torboxFileName = status.fileName;
         job.torboxStage = null;

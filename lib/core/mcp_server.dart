@@ -699,23 +699,13 @@ class McpServer extends ChangeNotifier {
   }
 
   Future<Set<String>> _torboxCachedUrlsFor(Game g) async {
-    final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
-    final enabled = Settings.instance.get<bool>('torbox_enabled', true);
-    if (apiKey.isEmpty ||
-        !enabled ||
-        Downloads.instance.torboxKeyNotice != null) {
-      return const {};
-    }
+    if (!Downloads.instance.isTorBoxUsable) return const {};
     final urls = [
       for (final l in g.links)
         if (l.status == 'ok' && !l.isFolder && l.url.isNotEmpty) l.url,
     ];
     if (urls.isEmpty) return const {};
-    final res = await Downloads.instance.torbox.checkCached(
-      urls,
-      apiKey: apiKey,
-    );
-    return res.isOk && res.data != null ? res.data! : const {};
+    return Downloads.instance.checkTorBoxCacheFor(urls);
   }
 
   InstallOptions _options(Map<String, dynamic> a) {
