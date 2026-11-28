@@ -308,5 +308,14 @@
   "torboxKeyInvalid": "密钥无效",
   "torboxSourceTorBox": "TorBox",
   "torboxSourceOriginal": "原始链接",
-  "torboxKeyPausedNotice": "TorBox 已暂停：{arg1}"
+  "torboxKeyPausedNotice": "TorBox 已暂停：{arg1}",
+  "torboxOnMiss": "未命中缓存时",
+  "torboxOnMissHint": "选择等待 TorBox 拉取文件，或立即从原始链接下载",
+  "torboxOnMissFetch": "使用 TorBox 拉取",
+  "torboxOnMissOriginal": "从原始链接下载",
+  "torboxFetching": "TorBox 拉取中",
+  "torboxStalled": "已停滞",
+  "torboxDownloadOriginalInstead": "改用原始链接下载",
+  "torboxEta": "预计 {arg1}",
+  "retry": "重试"
 }

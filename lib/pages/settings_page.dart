@@ -136,6 +136,11 @@ class _SettingsPageState extends State<SettingsPage> {
             t.torboxApiKeyHint,
             _torboxKeyField(),
           ),
+          _row(
+            t.torboxOnMiss,
+            t.torboxOnMissHint,
+            _torboxOnMissPicker(),
+          ),
           _section(t.aiAgents),
           _row(
             t.mcpServer,
@@ -453,6 +458,28 @@ class _SettingsPageState extends State<SettingsPage> {
         onChanged: (v) =>
             Settings.instance.set('translate_libre_url', v.trim()),
       ),
+    );
+  }
+
+  Widget _torboxOnMissPicker() {
+    final cur = Settings.instance.get<String>('torbox_on_miss', 'fetch');
+    return DropdownButton<String>(
+      value: cur == 'original' ? 'original' : 'fetch',
+      dropdownColor: EZColors.card,
+      underline: const SizedBox(),
+      style: const TextStyle(fontSize: 12, color: EZColors.text),
+      items: [
+        DropdownMenuItem(value: 'fetch', child: Text(t.torboxOnMissFetch)),
+        DropdownMenuItem(
+          value: 'original',
+          child: Text(t.torboxOnMissOriginal),
+        ),
+      ],
+      onChanged: (v) {
+        if (v == null) return;
+        Settings.instance.set('torbox_on_miss', v);
+        setState(() {});
+      },
     );
   }
 

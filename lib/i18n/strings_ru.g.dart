@@ -351,6 +351,15 @@ class TranslationsRu with BaseTranslations<AppLocale, Translations> implements T
 	@override String get torboxSourceTorBox => 'TorBox';
 	@override String get torboxSourceOriginal => 'Исходная ссылка';
 	@override String torboxKeyPausedNotice({required Object arg1}) => 'TorBox приостановлен: ${arg1}';
+	@override String get torboxOnMiss => 'Если нет в кэше TorBox';
+	@override String get torboxOnMissHint => 'Ждать загрузки через TorBox или сразу скачивать по исходной ссылке';
+	@override String get torboxOnMissFetch => 'Загрузить через TorBox';
+	@override String get torboxOnMissOriginal => 'Скачать по исходной ссылке';
+	@override String get torboxFetching => 'Загрузка в TorBox';
+	@override String get torboxStalled => 'Приостановлено';
+	@override String get torboxDownloadOriginalInstead => 'Скачать по исходной ссылке';
+	@override String torboxEta({required Object arg1}) => 'Осталось ${arg1}';
+	@override String get retry => 'Повторить';
 }
 
 /// The flat map containing all translations for locale <ru>.
@@ -669,6 +678,15 @@ extension on TranslationsRu {
 			'torboxSourceTorBox' => 'TorBox',
 			'torboxSourceOriginal' => 'Исходная ссылка',
 			'torboxKeyPausedNotice' => ({required Object arg1}) => 'TorBox приостановлен: ${arg1}',
+			'torboxOnMiss' => 'Если нет в кэше TorBox',
+			'torboxOnMissHint' => 'Ждать загрузки через TorBox или сразу скачивать по исходной ссылке',
+			'torboxOnMissFetch' => 'Загрузить через TorBox',
+			'torboxOnMissOriginal' => 'Скачать по исходной ссылке',
+			'torboxFetching' => 'Загрузка в TorBox',
+			'torboxStalled' => 'Приостановлено',
+			'torboxDownloadOriginalInstead' => 'Скачать по исходной ссылке',
+			'torboxEta' => ({required Object arg1}) => 'Осталось ${arg1}',
+			'retry' => 'Повторить',
 			_ => null,
 		};
 	}

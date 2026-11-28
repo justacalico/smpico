@@ -309,5 +309,14 @@
   "torboxKeyInvalid": "Invalid key",
   "torboxSourceTorBox": "TorBox",
   "torboxSourceOriginal": "Original link",
-  "torboxKeyPausedNotice": "TorBox paused: {arg1}"
+  "torboxKeyPausedNotice": "TorBox paused: {arg1}",
+  "torboxOnMiss": "On cache miss",
+  "torboxOnMissHint": "Wait for TorBox to fetch the file, or download from the original link right away",
+  "torboxOnMissFetch": "Fetch it with TorBox",
+  "torboxOnMissOriginal": "Download from original link",
+  "torboxFetching": "TorBox fetch",
+  "torboxStalled": "Stalled",
+  "torboxDownloadOriginalInstead": "Download from original link instead",
+  "torboxEta": "ETA {arg1}",
+  "retry": "Retry"
 }

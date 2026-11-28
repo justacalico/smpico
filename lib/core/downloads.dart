@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -23,7 +24,7 @@ class DownloadJob extends ChangeNotifier {
   final String kind;
   final Directory targetDir;
 
-  String state = 'waiting'; // waiting, downloading, unpacking, done, failed
+  String state = 'waiting'; // waiting, torbox_fetching, downloading, unpacking, done, failed
   double progress = 0;
   int received = 0;
   int total = 0;
@@ -45,8 +46,25 @@ class DownloadJob extends ChangeNotifier {
   /// TorBox web download id, when created on TorBox.
   int? torboxId;
 
+  /// TorBox fetch stage (`'fetching'` or `'stalled'`), not persisted.
+  String? torboxStage;
+
+  /// TorBox fetch progress (0..1), not persisted.
+  double torboxProgress = 0;
+
+  /// TorBox fetch speed in bytes/s, not persisted.
+  int torboxSpeed = 0;
+
+  /// TorBox fetch ETA in seconds, not persisted.
+  int torboxEta = 0;
+
   /// TorBox detail text explaining why it fell back to the original link.
   String? fallbackReason;
+
+  bool _forceOriginal = false;
+  int _torboxPollGen = 0;
+  int? _torboxFileId;
+  String? _torboxFileName;
 
   CancelToken cancelToken = CancelToken();
 
@@ -61,6 +79,7 @@ class Downloads extends ChangeNotifier {
     Dio? dio,
     TorBoxClient? torbox,
     DateTime Function()? clock,
+    this._torboxPollInterval = const Duration(seconds: 5),
   }) : _dio =
            dio ??
            Dio(
@@ -78,6 +97,7 @@ class Downloads extends ChangeNotifier {
   final Dio _dio;
   final TorBoxClient _torbox;
   final DateTime Function() _clock;
+  final Duration _torboxPollInterval;
 
   TorBoxClient get torbox => _torbox;
 
@@ -143,6 +163,7 @@ class Downloads extends ChangeNotifier {
       dlog('downloads.json unreadable: $e');
       return;
     }
+    final toPoll = <DownloadJob>[];
     for (final m in metas.whereType<Map>()) {
       final job = DownloadJob(
         '${m['id'] ?? DateTime.now().millisecondsSinceEpoch}',
@@ -152,12 +173,34 @@ class Downloads extends ChangeNotifier {
         dir,
       );
       job.fileName = m['fileName'] as String?;
+      job.source = m['source'] == 'torbox' ? 'torbox' : 'original';
+      job.torboxId = (m['torboxId'] as num?)?.toInt();
       final opts = m['installAfter'];
       if (opts is Map) job.installAfter = _optionsFromMap(opts);
+
+      final savedState = m['state'] as String?;
+      if (savedState == 'torbox_fetching' && job.torboxId != null) {
+        job.state = 'torbox_fetching';
+        job.source = 'torbox';
+        job.torboxStage = 'fetching';
+        toPoll.add(job);
+      } else if (job.source == 'original' && job.fileName != null) {
+        job._forceOriginal = true;
+      }
+
       jobs.add(job);
       dlog('download restored: ${job.title} (${job.fileName ?? '?'})');
     }
     notifyListeners();
+    final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
+    final enabled = Settings.instance.get<bool>('torbox_enabled', true);
+    for (final job in toPoll) {
+      if (apiKey.isNotEmpty && enabled) {
+        unawaited(_pollTorBoxFetch(job, apiKey, immediate: true));
+      } else {
+        _fallbackFromFetch(job);
+      }
+    }
     _pump();
   }
 
@@ -168,6 +211,7 @@ class Downloads extends ChangeNotifier {
         .where(
           (j) =>
               j.state == 'waiting' ||
+              j.state == 'torbox_fetching' ||
               j.state == 'downloading' ||
               j.state == 'unpacking',
         )
@@ -178,6 +222,11 @@ class Downloads extends ChangeNotifier {
             'url': j.url,
             'kind': j.kind,
             'fileName': j.fileName,
+            'source': j.source,
+            'torboxId': j.torboxId,
+            'state': j.state == 'torbox_fetching'
+                ? 'torbox_fetching'
+                : 'waiting',
             'installAfter': _optionsToMap(j.installAfter),
           },
         )
@@ -309,8 +358,18 @@ class Downloads extends ChangeNotifier {
     }
   }
 
-  Future<({String cdnUrl, int webId, String? fileName, String apiKey})?>
+  Future<
+    ({
+      bool fetching,
+      String? cdnUrl,
+      int? webId,
+      String? fileName,
+      String? apiKey,
+    })?
+  >
   _tryTorBox(DownloadJob job) async {
+    if (job._forceOriginal) return null;
+
     final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
     final enabled = Settings.instance.get<bool>('torbox_enabled', true);
     if (apiKey.isEmpty || !enabled) return null;
@@ -323,56 +382,90 @@ class Downloads extends ChangeNotifier {
       _torboxCooldownUntil = null;
     }
 
-    if (!await _torbox.isSupported(job.url)) return null;
+    int webId;
+    if (job.torboxId != null) {
+      webId = job.torboxId!;
+    } else {
+      if (!await _torbox.isSupported(job.url)) return null;
 
-    final created = await _torbox.createWebDownload(
-      job.url,
-      apiKey: apiKey,
-      addOnlyIfCached: true,
-    );
-    if (!created.isOk) {
-      await _handleTorBoxError(job, created, apiKey);
-      return null;
-    }
-
-    final webId = created.data!;
-    final statusRes = await _torbox.getStatus(
-      webId,
-      apiKey: apiKey,
-      bypassCache: true,
-    );
-    if (!statusRes.isOk) {
-      await _handleTorBoxError(job, statusRes, apiKey);
-      return null;
+      final onMiss = Settings.instance.get<String>('torbox_on_miss', 'fetch');
+      final created = await _torbox.createWebDownload(
+        job.url,
+        apiKey: apiKey,
+        addOnlyIfCached: onMiss == 'original',
+      );
+      if (!created.isOk) {
+        await _handleTorBoxError(job, created, apiKey);
+        return null;
+      }
+      webId = created.data!;
+      job.torboxId = webId;
     }
 
-    final status = statusRes.data!;
-    if (status.stage == TorBoxStage.failed) {
-      job.fallbackReason =
-          status.errorText ??
-          (status.downloadState.isNotEmpty
-              ? status.downloadState
-              : 'TorBox download failed');
-      dlog('torbox status failed for webId=$webId: ${job.fallbackReason}');
-      return null;
-    }
-    if (status.isMultiFile) {
-      job.fallbackReason = 'Multi-file item on TorBox';
-      dlog('torbox multi-file fallback for webId=$webId (${status.files.length} files)');
-      await _cleanupTorBox(webId, apiKey);
-      return null;
-    }
-    if (status.stage != TorBoxStage.ready) {
-      job.fallbackReason = status.downloadState.isNotEmpty
-          ? status.downloadState
-          : 'Not ready on TorBox';
-      return null;
+    int fileId;
+    String? preferredFileName;
+    if (job._torboxFileId != null) {
+      fileId = job._torboxFileId!;
+      preferredFileName = job._torboxFileName;
+    } else {
+      final statusRes = await _torbox.getStatus(
+        webId,
+        apiKey: apiKey,
+        bypassCache: true,
+      );
+      if (!statusRes.isOk) {
+        await _handleTorBoxError(job, statusRes, apiKey);
+        return null;
+      }
+
+      final status = statusRes.data!;
+      if (status.stage == TorBoxStage.failed) {
+        job.fallbackReason =
+            status.errorText ??
+            (status.downloadState.isNotEmpty
+                ? status.downloadState
+                : 'TorBox download failed');
+        dlog('torbox status failed for webId=$webId: ${job.fallbackReason}');
+        return null;
+      }
+      if (status.isMultiFile) {
+        job.fallbackReason = 'Multi-file item on TorBox';
+        dlog(
+          'torbox multi-file fallback for webId=$webId (${status.files.length} files)',
+        );
+        job.torboxId = null;
+        await _cleanupTorBox(webId, apiKey);
+        return null;
+      }
+      if (status.stage == TorBoxStage.fetching ||
+          status.stage == TorBoxStage.stalled) {
+        _applyTorBoxFetchStatus(job, status);
+        job.source = 'torbox';
+        job.state = 'torbox_fetching';
+        job.fallbackReason = null;
+        job._notify();
+        notifyListeners();
+        _persist();
+        _pump();
+        unawaited(_pollTorBoxFetch(job, apiKey));
+        return (
+          fetching: true,
+          cdnUrl: null,
+          webId: webId,
+          fileName: null,
+          apiKey: apiKey,
+        );
+      }
+      fileId = status.primaryFileId;
+      preferredFileName = status.fileName;
+      job._torboxFileId = fileId;
+      job._torboxFileName = preferredFileName;
     }
 
     final linkRes = await _torbox.requestDownloadLink(
       webId,
       apiKey: apiKey,
-      fileId: status.primaryFileId,
+      fileId: fileId,
     );
     if (!linkRes.isOk) {
       await _handleTorBoxError(job, linkRes, apiKey);
@@ -380,11 +473,117 @@ class Downloads extends ChangeNotifier {
     }
 
     return (
+      fetching: false,
       cdnUrl: linkRes.data!,
       webId: webId,
-      fileName: status.fileName,
+      fileName: preferredFileName,
       apiKey: apiKey,
     );
+  }
+
+  void _applyTorBoxFetchStatus(DownloadJob job, TorBoxWebStatus status) {
+    job.torboxStage = status.stage.name;
+    job.torboxProgress = status.progress;
+    job.torboxSpeed = status.speed;
+    job.torboxEta = status.eta;
+  }
+
+  void _clearTorBoxFetchFields(DownloadJob job) {
+    job.torboxStage = null;
+    job.torboxProgress = 0;
+    job.torboxSpeed = 0;
+    job.torboxEta = 0;
+  }
+
+  void _fallbackFromFetch(DownloadJob job) {
+    _clearTorBoxFetchFields(job);
+    job._forceOriginal = true;
+    job.source = 'original';
+    job.state = 'waiting';
+    job._notify();
+    notifyListeners();
+    _persist();
+    _pump();
+  }
+
+  Future<void> _pollTorBoxFetch(
+    DownloadJob job,
+    String apiKey, {
+    bool immediate = false,
+  }) async {
+    final gen = ++job._torboxPollGen;
+    var first = true;
+    while (job.state == 'torbox_fetching' &&
+        job._torboxPollGen == gen &&
+        !job.cancelToken.isCancelled) {
+      if (!first || !immediate) {
+        await Future<void>.delayed(_torboxPollInterval);
+      }
+      first = false;
+      if (job.state != 'torbox_fetching' ||
+          job._torboxPollGen != gen ||
+          job.cancelToken.isCancelled) {
+        return;
+      }
+      final webId = job.torboxId;
+      if (webId == null) return;
+
+      final statusRes = await _torbox.getStatus(
+        webId,
+        apiKey: apiKey,
+        bypassCache: false,
+      );
+      if (job.state != 'torbox_fetching' ||
+          job._torboxPollGen != gen ||
+          job.cancelToken.isCancelled) {
+        return;
+      }
+      if (!statusRes.isOk) {
+        await _handleTorBoxError(job, statusRes, apiKey);
+        _fallbackFromFetch(job);
+        return;
+      }
+
+      final status = statusRes.data!;
+      if (status.stage == TorBoxStage.failed) {
+        job.fallbackReason =
+            status.errorText ??
+            (status.downloadState.isNotEmpty
+                ? status.downloadState
+                : 'TorBox download failed');
+        dlog('torbox fetch failed for webId=$webId: ${job.fallbackReason}');
+        _fallbackFromFetch(job);
+        return;
+      }
+      if (status.stage == TorBoxStage.ready) {
+        if (status.isMultiFile) {
+          job.fallbackReason = 'Multi-file item on TorBox';
+          dlog(
+            'torbox multi-file fallback for webId=$webId (${status.files.length} files)',
+          );
+          job.torboxId = null;
+          await _cleanupTorBox(webId, apiKey);
+          _fallbackFromFetch(job);
+          return;
+        }
+        job._torboxFileId = status.primaryFileId;
+        job._torboxFileName = status.fileName;
+        job.torboxStage = null;
+        job.torboxProgress = 1;
+        job.torboxSpeed = 0;
+        job.torboxEta = 0;
+        job.source = 'torbox';
+        job.state = 'waiting';
+        job._notify();
+        notifyListeners();
+        _persist();
+        _pump();
+        return;
+      }
+
+      _applyTorBoxFetchStatus(job, status);
+      job._notify();
+    }
   }
 
   Future<void> _cleanupTorBox(int webId, String apiKey) async {
@@ -498,6 +697,7 @@ class Downloads extends ChangeNotifier {
     try {
       final tb = await _tryTorBox(job);
       if (tb != null) {
+        if (tb.fetching) return;
         job.source = 'torbox';
         job.torboxId = tb.webId;
         job.fallbackReason = null;
@@ -505,11 +705,11 @@ class Downloads extends ChangeNotifier {
         try {
           final outPath = await _transferUrl(
             job,
-            tb.cdnUrl,
+            tb.cdnUrl!,
             preferredFileName: tb.fileName,
             logUrl: false,
           );
-          await _cleanupTorBox(tb.webId, tb.apiKey);
+          await _cleanupTorBox(tb.webId!, tb.apiKey!);
           await _finish(job, outPath);
           return;
         } catch (e) {
@@ -617,10 +817,71 @@ class Downloads extends ChangeNotifier {
     return null;
   }
 
-  void cancel(DownloadJob job) {
+  /// Switch a job currently in TorBox fetch to the original link, deleting
+  /// its TorBox entry so abandoned fetches do not pile up.
+  Future<void> switchToOriginal(DownloadJob job) async {
+    if (job.state != 'torbox_fetching') return;
+    job._torboxPollGen++;
+    final webId = job.torboxId;
+    job.torboxId = null;
+    job._torboxFileId = null;
+    job._torboxFileName = null;
+    _clearTorBoxFetchFields(job);
+    job._forceOriginal = true;
+    job.source = 'original';
+    job.state = 'waiting';
+    job._notify();
+    notifyListeners();
+    _persist();
+
+    if (webId != null) {
+      final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
+      if (apiKey.isNotEmpty) {
+        await _cleanupTorBox(webId, apiKey);
+      }
+    }
+    _pump();
+  }
+
+  Future<void> cancel(DownloadJob job) async {
+    job._torboxPollGen++;
     job.cancelToken.cancel();
+    final webId = job.torboxId;
+    job.torboxId = null;
+    job._torboxFileId = null;
+    job._torboxFileName = null;
+    _clearTorBoxFetchFields(job);
     job.state = 'failed';
     job.error = 'cancelled';
+    job._notify();
+    notifyListeners();
+    _persist();
+    _pump();
+    if (webId != null) {
+      final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
+      if (apiKey.isNotEmpty) {
+        await _cleanupTorBox(webId, apiKey);
+      }
+    }
+  }
+
+  /// Retry a failed download, trying TorBox first again and reusing any
+  /// persisted TorBox download id.
+  void retry(DownloadJob job) {
+    if (job.state != 'failed') return;
+    job._torboxPollGen++;
+    job.cancelToken = CancelToken();
+    job._forceOriginal = false;
+    job._torboxFileId = null;
+    job._torboxFileName = null;
+    _clearTorBoxFetchFields(job);
+    job.error = null;
+    job.fallbackReason = null;
+    job.outPath = null;
+    job.progress = 0;
+    job.received = 0;
+    job.total = 0;
+    job.state = 'waiting';
     job._notify();
     notifyListeners();
     _persist();

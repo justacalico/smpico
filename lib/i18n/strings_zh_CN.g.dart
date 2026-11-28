@@ -348,6 +348,15 @@ class TranslationsZhCn with BaseTranslations<AppLocale, Translations> implements
 	@override String get torboxSourceTorBox => 'TorBox';
 	@override String get torboxSourceOriginal => '原始链接';
 	@override String torboxKeyPausedNotice({required Object arg1}) => 'TorBox 已暂停：${arg1}';
+	@override String get torboxOnMiss => '未命中缓存时';
+	@override String get torboxOnMissHint => '选择等待 TorBox 拉取文件，或立即从原始链接下载';
+	@override String get torboxOnMissFetch => '使用 TorBox 拉取';
+	@override String get torboxOnMissOriginal => '从原始链接下载';
+	@override String get torboxFetching => 'TorBox 拉取中';
+	@override String get torboxStalled => '已停滞';
+	@override String get torboxDownloadOriginalInstead => '改用原始链接下载';
+	@override String torboxEta({required Object arg1}) => '预计 ${arg1}';
+	@override String get retry => '重试';
 }
 
 /// The flat map containing all translations for locale <zh-CN>.
@@ -666,6 +675,15 @@ extension on TranslationsZhCn {
 			'torboxSourceTorBox' => 'TorBox',
 			'torboxSourceOriginal' => '原始链接',
 			'torboxKeyPausedNotice' => ({required Object arg1}) => 'TorBox 已暂停：${arg1}',
+			'torboxOnMiss' => '未命中缓存时',
+			'torboxOnMissHint' => '选择等待 TorBox 拉取文件，或立即从原始链接下载',
+			'torboxOnMissFetch' => '使用 TorBox 拉取',
+			'torboxOnMissOriginal' => '从原始链接下载',
+			'torboxFetching' => 'TorBox 拉取中',
+			'torboxStalled' => '已停滞',
+			'torboxDownloadOriginalInstead' => '改用原始链接下载',
+			'torboxEta' => ({required Object arg1}) => '预计 ${arg1}',
+			'retry' => '重试',
 			_ => null,
 		};
 	}

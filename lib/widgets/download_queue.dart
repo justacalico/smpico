@@ -93,6 +93,7 @@ class _DownloadQueueButtonState extends State<DownloadQueueButton>
             .where(
               (j) =>
                   j.state == 'waiting' ||
+                  j.state == 'torbox_fetching' ||
                   j.state == 'downloading' ||
                   j.state == 'unpacking',
             )
@@ -333,11 +334,15 @@ class _QueueJobRowState extends State<_QueueJobRow> {
   @override
   Widget build(BuildContext context) {
     final j = widget.job;
+    final isTorBoxFetching = j.state == 'torbox_fetching';
     final active =
         j.state == 'waiting' ||
+        isTorBoxFetching ||
         j.state == 'downloading' ||
         j.state == 'unpacking';
     final stateText = switch (j.state) {
+      'torbox_fetching' =>
+        j.torboxStage == 'stalled' ? t.torboxStalled : t.torboxFetching,
       'downloading' => t.downloading,
       'unpacking' => t.unpacking,
       'done' => t.successful,
@@ -346,15 +351,22 @@ class _QueueJobRowState extends State<_QueueJobRow> {
     };
     final subtitle =
         j.error ??
-        (j.state == 'downloading'
+        (isTorBoxFetching
+            ? _torboxFetchSubtitle(j)
+            : j.state == 'downloading'
             ? '${fmtBytes(j.received)} / ${j.total > 0 ? fmtBytes(j.total) : '?'}'
             : (j.outPath ?? j.url));
     final stateColor = switch (j.state) {
       'done' => EZColors.ok,
       'failed' => EZColors.bad,
       'waiting' => EZColors.textDim,
+      'torbox_fetching' =>
+        j.torboxStage == 'stalled' ? EZColors.warn : EZColors.accent,
       _ => EZColors.accent,
     };
+    final progressValue = isTorBoxFetching
+        ? (j.torboxProgress > 0 ? j.torboxProgress : null)
+        : (j.progress > 0 ? j.progress : null);
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.all(10),
@@ -415,6 +427,15 @@ class _QueueJobRowState extends State<_QueueJobRow> {
                 overflow: TextOverflow.ellipsis,
               ),
               const SizedBox(width: 6),
+              if (j.state == 'failed') ...[
+                EZIconButton(
+                  Icons.refresh,
+                  tooltip: t.retry,
+                  size: 24,
+                  onPressed: () => Downloads.instance.retry(j),
+                ),
+                const SizedBox(width: 4),
+              ],
               if (active)
                 EZIconButton(
                   Icons.close,
@@ -431,15 +452,30 @@ class _QueueJobRowState extends State<_QueueJobRow> {
                 ),
             ],
           ),
+          if (isTorBoxFetching) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: EZButton(
+                t.torboxDownloadOriginalInstead,
+                height: 24,
+                onPressed: () => Downloads.instance.switchToOriginal(j),
+              ),
+            ),
+          ],
           if (active) ...[
             const SizedBox(height: 8),
             ClipRRect(
               borderRadius: BorderRadius.circular(2),
               child: LinearProgressIndicator(
-                value: j.progress > 0 ? j.progress : null,
+                value: progressValue,
                 minHeight: 3,
                 backgroundColor: const Color(0xFF2C2C2C),
-                valueColor: AlwaysStoppedAnimation(EZColors.accent),
+                valueColor: AlwaysStoppedAnimation(
+                  isTorBoxFetching && j.torboxStage == 'stalled'
+                      ? EZColors.warn
+                      : EZColors.accent,
+                ),
               ),
             ),
           ],
@@ -447,6 +483,27 @@ class _QueueJobRowState extends State<_QueueJobRow> {
       ),
     );
   }
+}
+
+String _torboxFetchSubtitle(DownloadJob j) {
+  final parts = <String>['${(j.torboxProgress * 100).round()}%'];
+  if (j.torboxSpeed > 0) {
+    parts.add('${fmtBytes(j.torboxSpeed)}/s');
+  }
+  if (j.torboxEta > 0) {
+    parts.add(t.torboxEta(arg1: _fmtEta(j.torboxEta)));
+  }
+  return parts.join(' · ');
+}
+
+String _fmtEta(int seconds) {
+  if (seconds < 60) return '${seconds}s';
+  final mins = seconds ~/ 60;
+  final secs = seconds % 60;
+  if (mins < 60) return secs > 0 ? '${mins}m ${secs}s' : '${mins}m';
+  final hours = mins ~/ 60;
+  final remMins = mins % 60;
+  return remMins > 0 ? '${hours}h ${remMins}m' : '${hours}h';
 }
 
 class _DownloadSourceBadge extends StatelessWidget {

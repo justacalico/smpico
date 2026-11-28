@@ -14,6 +14,27 @@ import 'package:smpico/settings.dart';
 
 import 'helpers/fake_torbox_server.dart';
 
+Future<void> waitForState(
+  DownloadJob job,
+  String targetState, {
+  Duration timeout = const Duration(seconds: 5),
+}) async {
+  if (job.state == targetState) return;
+  final completer = Completer<void>();
+  void listener() {
+    if (job.state == targetState) {
+      if (!completer.isCompleted) completer.complete();
+    }
+  }
+
+  job.addListener(listener);
+  try {
+    await completer.future.timeout(timeout);
+  } finally {
+    job.removeListener(listener);
+  }
+}
+
 Future<void> waitForTerminalState(
   DownloadJob job, {
   Duration timeout = const Duration(seconds: 5),
@@ -57,6 +78,8 @@ void main() {
     server = await FakeTorBoxServer.start();
     await Settings.instance.set('torbox_api_key', '');
     await Settings.instance.set('torbox_enabled', true);
+    await Settings.instance.set('torbox_on_miss', 'fetch');
+    await Settings.instance.set('max_concurrent_downloads', 3);
   });
 
   tearDown(() async {
@@ -249,6 +272,7 @@ void main() {
       'cache hit: downloads bytes from TorBox CDN with TorBox short_name and deletes entry afterwards',
       () async {
         await Settings.instance.set('torbox_api_key', 'secret-key-123');
+        await Settings.instance.set('torbox_on_miss', 'original');
         final originalBytes = utf8.encode('slow-original-bytes');
         final cdnBytes = utf8.encode('fast-torbox-cdn-bytes');
         server.originalFiles['raw-id'] = originalBytes;
@@ -986,6 +1010,865 @@ void main() {
         final badRes = await client.checkKey(apiKey: 'bad-key');
         expect(badRes.isOk, isFalse);
         expect(badRes.outcome, TorBoxOutcome.keyUnusable);
+      },
+    );
+  });
+
+  group('TorBox fetch (cache miss)', () {
+    test(
+      'miss with "fetch": stage sequence goes torbox_fetching with progress/speed/eta, then downloading from TorBox, then done',
+      () async {
+        await Settings.instance.set('torbox_api_key', 'secret-key-123');
+        // Default torbox_on_miss is 'fetch'
+        final cdnBytes = utf8.encode('fetched-via-torbox-cdn-bytes');
+        server.cdnFiles['fetched-game.zip'] = cdnBytes;
+
+        server.apiHandlers['webdl/createwebdownload'] = (req) {
+          final form = Uri.splitQueryString(req.body);
+          expect(form.containsKey('add_only_if_cached'), isFalse);
+          return const FakeJsonResponse(
+            body: {
+              'success': true,
+              'error': null,
+              'detail': 'Web download started.',
+              'data': {'webdownload_id': 301},
+            },
+          );
+        };
+
+        var pollCount = 0;
+        server.apiHandlers['webdl/mylist'] = (req) {
+          pollCount++;
+          if (pollCount == 1) {
+            return const FakeJsonResponse(
+              body: {
+                'success': true,
+                'error': null,
+                'detail': 'ok',
+                'data': {
+                  'id': 301,
+                  'name': 'fetched-game.zip',
+                  'download_state': 'downloading',
+                  'download_finished': false,
+                  'download_present': false,
+                  'progress': 0.25,
+                  'download_speed': 1024000,
+                  'eta': 45,
+                  'error': null,
+                  'files': <Object>[],
+                },
+              },
+            );
+          }
+          if (pollCount == 2) {
+            return const FakeJsonResponse(
+              body: {
+                'success': true,
+                'error': null,
+                'detail': 'ok',
+                'data': {
+                  'id': 301,
+                  'name': 'fetched-game.zip',
+                  'download_state': 'downloading',
+                  'download_finished': false,
+                  'download_present': false,
+                  'progress': 0.75,
+                  'download_speed': 2048000,
+                  'eta': 12,
+                  'error': null,
+                  'files': <Object>[],
+                },
+              },
+            );
+          }
+          return const FakeJsonResponse(
+            body: {
+              'success': true,
+              'error': null,
+              'detail': 'ok',
+              'data': {
+                'id': 301,
+                'name': 'fetched-game.zip',
+                'download_state': 'completed',
+                'download_finished': true,
+                'download_present': true,
+                'progress': 1.0,
+                'download_speed': 0,
+                'eta': 0,
+                'error': null,
+                'files': [
+                  {
+                    'id': 5,
+                    'name': 'fetched-game.zip/fetched-game.zip',
+                    'short_name': 'fetched-game.zip',
+                    'size': 28,
+                  },
+                ],
+              },
+            },
+          );
+        };
+
+        server.apiHandlers['webdl/requestdl'] = (req) {
+          expect(req.queryParameters['web_id'], '301');
+          expect(req.queryParameters['file_id'], '5');
+          return FakeJsonResponse(
+            body: {
+              'success': true,
+              'error': null,
+              'detail': 'ok',
+              'data': server.cdnFileUrl('fetched-game.zip'),
+            },
+          );
+        };
+
+        final downloads = Downloads(
+          downloadsDir: tmp,
+          torbox: TorBoxClient(baseUrl: server.apiBase),
+          torboxPollInterval: const Duration(milliseconds: 20),
+        );
+
+        final states = <String>[];
+        final fetchSnapshots = <({double progress, int speed, int eta, String? stage})>[];
+
+        final job = await downloads.enqueue(
+          title: 'Fetched Game',
+          url: server.originalFileUrl('fetched-game.zip'),
+          kind: 'direct',
+        );
+        void observer() {
+          if (states.isEmpty || states.last != job.state) {
+            states.add(job.state);
+          }
+          if (job.state == 'torbox_fetching') {
+            final snap = (
+              progress: job.torboxProgress,
+              speed: job.torboxSpeed,
+              eta: job.torboxEta,
+              stage: job.torboxStage,
+            );
+            if (fetchSnapshots.isEmpty || fetchSnapshots.last != snap) {
+              fetchSnapshots.add(snap);
+            }
+          }
+        }
+
+        job.addListener(observer);
+        try {
+          await waitForTerminalState(job);
+        } finally {
+          job.removeListener(observer);
+        }
+
+        expect(job.state, 'done');
+        expect(job.source, 'torbox');
+        expect(job.fileName, 'fetched-game.zip');
+        expect(await File(job.outPath!).readAsBytes(), cdnBytes);
+
+        expect(states, containsAllInOrder(['torbox_fetching', 'downloading', 'done']));
+        expect(
+          fetchSnapshots,
+          containsAllInOrder([
+            (progress: 0.25, speed: 1024000, eta: 45, stage: 'fetching'),
+            (progress: 0.75, speed: 2048000, eta: 12, stage: 'fetching'),
+          ]),
+        );
+
+        // Create called once, delete called once after completion
+        expect(server.requestsTo('/v1/api/webdl/createwebdownload'), hasLength(1));
+        expect(server.requestsTo('/v1/api/webdl/controlwebdownload'), hasLength(1));
+      },
+    );
+
+    test(
+      'miss with "original": original link used and create was sent with add_only_if_cached',
+      () async {
+        await Settings.instance.set('torbox_api_key', 'secret-key-123');
+        await Settings.instance.set('torbox_on_miss', 'original');
+        final origBytes = utf8.encode('original-on-miss-bytes');
+        server.originalFiles['miss-orig.zip'] = origBytes;
+
+        String? addOnlyIfCached;
+        server.apiHandlers['webdl/createwebdownload'] = (req) {
+          final form = Uri.splitQueryString(req.body);
+          addOnlyIfCached = form['add_only_if_cached'];
+          return const FakeJsonResponse(
+            statusCode: 404,
+            body: {
+              'success': false,
+              'error': 'DOWNLOAD_NOT_CACHED',
+              'detail': 'Web download not found in cache.',
+              'data': null,
+            },
+          );
+        };
+
+        final downloads = Downloads(
+          downloadsDir: tmp,
+          torbox: TorBoxClient(baseUrl: server.apiBase),
+          torboxPollInterval: const Duration(milliseconds: 20),
+        );
+        final job = await downloads.enqueue(
+          title: 'Miss Original',
+          url: server.originalFileUrl('miss-orig.zip'),
+          kind: 'direct',
+        );
+        await waitForTerminalState(job);
+
+        expect(addOnlyIfCached, 'true');
+        expect(job.state, 'done');
+        expect(job.source, 'original');
+        expect(await File(job.outPath!).readAsBytes(), origBytes);
+      },
+    );
+
+    test(
+      'a TorBox-fetch job does not take up a slot: with max concurrent 1, another queued download runs meanwhile',
+      () async {
+        await Settings.instance.set('torbox_api_key', 'secret-key-123');
+        await Settings.instance.set('max_concurrent_downloads', 1);
+        final secondBytes = utf8.encode('second-game-runs-while-first-fetches');
+        final firstCdnBytes = utf8.encode('first-game-after-fetch');
+        server.originalFiles['second.zip'] = secondBytes;
+        server.cdnFiles['first.zip'] = firstCdnBytes;
+
+        // Only first.zip is supported by TorBox; second.zip goes straight to original
+        server.apiHandlers['webdl/hosters'] = (_) => FakeJsonResponse(
+          body: {
+            'success': true,
+            'error': null,
+            'detail': 'ok',
+            'data': [
+              {
+                'id': 1,
+                'name': 'Fake First Only',
+                'status': true,
+                'regex': '^https?://127\\.0\\.0\\.1:${server.port}/hoster/first\\.zip\$',
+              },
+            ],
+          },
+        );
+        server.apiHandlers['webdl/createwebdownload'] = (_) =>
+            const FakeJsonResponse(
+              body: {
+                'success': true,
+                'error': null,
+                'detail': 'ok',
+                'data': {'webdownload_id': 302},
+              },
+            );
+
+        var firstReady = false;
+        server.apiHandlers['webdl/mylist'] = (_) => FakeJsonResponse(
+          body: {
+            'success': true,
+            'error': null,
+            'detail': 'ok',
+            'data': {
+              'id': 302,
+              'name': 'first.zip',
+              'download_state': firstReady ? 'completed' : 'downloading',
+              'download_finished': firstReady,
+              'download_present': firstReady,
+              'progress': firstReady ? 1.0 : 0.3,
+              'download_speed': firstReady ? 0 : 500000,
+              'eta': firstReady ? 0 : 60,
+              'error': null,
+              'files': firstReady
+                  ? [
+                      {
+                        'id': 0,
+                        'name': 'first.zip/first.zip',
+                        'short_name': 'first.zip',
+                        'size': firstCdnBytes.length,
+                      },
+                    ]
+                  : <Object>[],
+            },
+          },
+        );
+        server.apiHandlers['webdl/requestdl'] = (_) => FakeJsonResponse(
+          body: {
+            'success': true,
+            'error': null,
+            'detail': 'ok',
+            'data': server.cdnFileUrl('first.zip'),
+          },
+        );
+
+        final downloads = Downloads(
+          downloadsDir: tmp,
+          torbox: TorBoxClient(baseUrl: server.apiBase),
+          torboxPollInterval: const Duration(milliseconds: 20),
+        );
+
+        final job1 = await downloads.enqueue(
+          title: 'First Fetching',
+          url: server.originalFileUrl('first.zip'),
+          kind: 'direct',
+        );
+        await waitForState(job1, 'torbox_fetching');
+
+        // While job1 is still fetching on TorBox, enqueue job2 with max_concurrent_downloads = 1
+        final job2 = await downloads.enqueue(
+          title: 'Second Running',
+          url: server.originalFileUrl('second.zip'),
+          kind: 'direct',
+        );
+        await waitForTerminalState(job2);
+
+        expect(job2.state, 'done');
+        expect(job2.source, 'original');
+        expect(await File(job2.outPath!).readAsBytes(), secondBytes);
+        // job1 is still in torbox_fetching the whole time
+        expect(job1.state, 'torbox_fetching');
+
+        // Now let job1 finish
+        firstReady = true;
+        await waitForTerminalState(job1);
+        expect(job1.state, 'done');
+        expect(job1.source, 'torbox');
+        expect(await File(job1.outPath!).readAsBytes(), firstCdnBytes);
+      },
+    );
+
+    test(
+      'switching to the original link during a fetch deletes the TorBox entry and completes from the original link',
+      () async {
+        await Settings.instance.set('torbox_api_key', 'secret-key-123');
+        final origBytes = utf8.encode('switched-to-original-bytes');
+        server.originalFiles['switch-me.zip'] = origBytes;
+
+        server.apiHandlers['webdl/createwebdownload'] = (_) =>
+            const FakeJsonResponse(
+              body: {
+                'success': true,
+                'error': null,
+                'detail': 'ok',
+                'data': {'webdownload_id': 303},
+              },
+            );
+        server.apiHandlers['webdl/mylist'] = (_) => const FakeJsonResponse(
+          body: {
+            'success': true,
+            'error': null,
+            'detail': 'ok',
+            'data': {
+              'id': 303,
+              'name': 'switch-me.zip',
+              'download_state': 'downloading',
+              'download_finished': false,
+              'download_present': false,
+              'progress': 0.1,
+              'download_speed': 100,
+              'eta': 9999,
+              'error': null,
+              'files': <Object>[],
+            },
+          },
+        );
+
+        final downloads = Downloads(
+          downloadsDir: tmp,
+          torbox: TorBoxClient(baseUrl: server.apiBase),
+          torboxPollInterval: const Duration(milliseconds: 20),
+        );
+
+        final job = await downloads.enqueue(
+          title: 'Switch Me',
+          url: server.originalFileUrl('switch-me.zip'),
+          kind: 'direct',
+        );
+        await waitForState(job, 'torbox_fetching');
+
+        await downloads.switchToOriginal(job);
+        await waitForTerminalState(job);
+
+        expect(job.state, 'done');
+        expect(job.source, 'original');
+        expect(await File(job.outPath!).readAsBytes(), origBytes);
+
+        final deletes = server.requestsTo('/v1/api/webdl/controlwebdownload');
+        expect(deletes, hasLength(1));
+        final deleteBody = jsonDecode(deletes.single.body) as Map;
+        expect(deleteBody['webdl_id'], 303);
+        expect(deleteBody['operation'], 'delete');
+      },
+    );
+
+    test(
+      'cancelling during a fetch deletes the TorBox entry',
+      () async {
+        await Settings.instance.set('torbox_api_key', 'secret-key-123');
+
+        server.apiHandlers['webdl/createwebdownload'] = (_) =>
+            const FakeJsonResponse(
+              body: {
+                'success': true,
+                'error': null,
+                'detail': 'ok',
+                'data': {'webdownload_id': 304},
+              },
+            );
+        server.apiHandlers['webdl/mylist'] = (_) => const FakeJsonResponse(
+          body: {
+            'success': true,
+            'error': null,
+            'detail': 'ok',
+            'data': {
+              'id': 304,
+              'name': 'cancel-me.zip',
+              'download_state': 'downloading',
+              'download_finished': false,
+              'download_present': false,
+              'progress': 0.2,
+              'download_speed': 500,
+              'eta': 120,
+              'error': null,
+              'files': <Object>[],
+            },
+          },
+        );
+
+        final downloads = Downloads(
+          downloadsDir: tmp,
+          torbox: TorBoxClient(baseUrl: server.apiBase),
+          torboxPollInterval: const Duration(milliseconds: 20),
+        );
+
+        final job = await downloads.enqueue(
+          title: 'Cancel Me',
+          url: server.originalFileUrl('cancel-me.zip'),
+          kind: 'direct',
+        );
+        await waitForState(job, 'torbox_fetching');
+
+        await downloads.cancel(job);
+
+        expect(job.state, 'failed');
+        expect(job.error, 'cancelled');
+        final deletes = server.requestsTo('/v1/api/webdl/controlwebdownload');
+        expect(deletes, hasLength(1));
+        final deleteBody = jsonDecode(deletes.single.body) as Map;
+        expect(deleteBody['webdl_id'], 304);
+        expect(deleteBody['operation'], 'delete');
+      },
+    );
+
+    test(
+      'error reported during fetch falls back automatically, and stalled does not',
+      () async {
+        await Settings.instance.set('torbox_api_key', 'secret-key-123');
+        final origBytes = utf8.encode('fallback-after-stall-and-error');
+        server.originalFiles['stall-then-fail.zip'] = origBytes;
+
+        server.apiHandlers['webdl/createwebdownload'] = (_) =>
+            const FakeJsonResponse(
+              body: {
+                'success': true,
+                'error': null,
+                'detail': 'ok',
+                'data': {'webdownload_id': 305},
+              },
+            );
+
+        var polls = 0;
+        var triggerError = false;
+        final stalledSeen = Completer<void>();
+        server.apiHandlers['webdl/mylist'] = (_) {
+          polls++;
+          if (triggerError) {
+            return const FakeJsonResponse(
+              body: {
+                'success': true,
+                'error': null,
+                'detail': 'ok',
+                'data': {
+                  'id': 305,
+                  'name': 'stall-then-fail.zip',
+                  'download_state': 'failed (Processing)',
+                  'download_finished': true,
+                  'download_present': false,
+                  'progress': 1.0,
+                  'download_speed': 0,
+                  'eta': 0,
+                  'error': null,
+                  'files': <Object>[],
+                },
+              },
+            );
+          }
+          if (polls >= 3 && !stalledSeen.isCompleted) {
+            stalledSeen.complete();
+          }
+          return const FakeJsonResponse(
+            body: {
+              'success': true,
+              'error': null,
+              'detail': 'ok',
+              'data': {
+                'id': 305,
+                'name': 'stall-then-fail.zip',
+                'download_state': 'stalled (no seeds)',
+                'download_finished': false,
+                'download_present': false,
+                'progress': 0.4,
+                'download_speed': 0,
+                'eta': 0,
+                'error': null,
+                'files': <Object>[],
+              },
+            },
+          );
+        };
+
+        final downloads = Downloads(
+          downloadsDir: tmp,
+          torbox: TorBoxClient(baseUrl: server.apiBase),
+          torboxPollInterval: const Duration(milliseconds: 20),
+        );
+
+        final job = await downloads.enqueue(
+          title: 'Stall Then Fail',
+          url: server.originalFileUrl('stall-then-fail.zip'),
+          kind: 'direct',
+        );
+
+        // Wait for multiple stalled polls — must remain in torbox_fetching with stage == stalled
+        await stalledSeen.future.timeout(const Duration(seconds: 5));
+        expect(job.state, 'torbox_fetching');
+        expect(job.torboxStage, 'stalled');
+        expect(job.torboxProgress, 0.4);
+        expect(server.requestsTo('/hoster/stall-then-fail.zip'), isEmpty);
+
+        // Now TorBox reports failure -> falls back automatically to original link
+        triggerError = true;
+        await waitForTerminalState(job);
+
+        expect(job.state, 'done');
+        expect(job.source, 'original');
+        expect(job.fallbackReason, 'failed (Processing)');
+        expect(await File(job.outPath!).readAsBytes(), origBytes);
+      },
+    );
+  });
+
+  group('TorBox restarts and retries', () {
+    test(
+      'restart mid-fetch: polling resumes with persisted torboxId and no second create is sent',
+      () async {
+        const secretKey = 'restart-fetch-secret-key';
+        await Settings.instance.set('torbox_api_key', secretKey);
+        final cdnBytes = utf8.encode('completed-after-restart-mid-fetch');
+        server.cdnFiles['resume-fetch.zip'] = cdnBytes;
+
+        var ready = false;
+        server.apiHandlers['webdl/createwebdownload'] = (_) =>
+            const FakeJsonResponse(
+              body: {
+                'success': true,
+                'error': null,
+                'detail': 'ok',
+                'data': {'webdownload_id': 401},
+              },
+            );
+        server.apiHandlers['webdl/mylist'] = (req) {
+          expect(req.queryParameters['id'], '401');
+          return FakeJsonResponse(
+            body: {
+              'success': true,
+              'error': null,
+              'detail': 'ok',
+              'data': {
+                'id': 401,
+                'name': 'resume-fetch.zip',
+                'download_state': ready ? 'completed' : 'downloading',
+                'download_finished': ready,
+                'download_present': ready,
+                'progress': ready ? 1.0 : 0.5,
+                'download_speed': ready ? 0 : 100000,
+                'eta': ready ? 0 : 30,
+                'error': null,
+                'files': ready
+                    ? [
+                        {
+                          'id': 0,
+                          'name': 'resume-fetch.zip/resume-fetch.zip',
+                          'short_name': 'resume-fetch.zip',
+                          'size': cdnBytes.length,
+                        },
+                      ]
+                    : <Object>[],
+              },
+            },
+          );
+        };
+        server.apiHandlers['webdl/requestdl'] = (_) => FakeJsonResponse(
+          body: {
+            'success': true,
+            'error': null,
+            'detail': 'ok',
+            'data':
+                '${server.cdnFileUrl('resume-fetch.zip')}?token=$secretKey',
+          },
+        );
+
+        // Session 1: starts TorBox fetch and persists downloads.json
+        final downloads1 = Downloads(
+          downloadsDir: tmp,
+          torbox: TorBoxClient(baseUrl: server.apiBase),
+          torboxPollInterval: const Duration(hours: 1),
+        );
+        final job1 = await downloads1.enqueue(
+          title: 'Restart Fetch',
+          url: server.originalFileUrl('resume-fetch.zip'),
+          kind: 'direct',
+        );
+        await waitForState(job1, 'torbox_fetching');
+
+        // Verify persisted downloads.json has torboxId and never the key or a CDN link
+        final persistedRaw =
+            await File(p.join(tmp.path, 'downloads.json')).readAsString();
+        expect(persistedRaw, contains('401'));
+        expect(persistedRaw, isNot(contains(secretKey)));
+        expect(persistedRaw, isNot(contains('/cdn/')));
+
+        // Simulate app restart: new Downloads instance, clear requests, mark TorBox ready
+        server.clearRequests();
+        ready = true;
+        final downloads2 = Downloads(
+          downloadsDir: tmp,
+          torbox: TorBoxClient(baseUrl: server.apiBase),
+          torboxPollInterval: const Duration(milliseconds: 20),
+        );
+        await downloads2.init();
+        expect(downloads2.jobs, hasLength(1));
+        expect(downloads2.jobs.first.torboxId, 401);
+        await waitForTerminalState(downloads2.jobs.first);
+
+        expect(downloads2.jobs.first.state, 'done');
+        expect(downloads2.jobs.first.source, 'torbox');
+        expect(
+          await File(downloads2.jobs.first.outPath!).readAsBytes(),
+          cdnBytes,
+        );
+        // Crucial: NO second createwebdownload was sent after restart!
+        expect(server.requestsTo('/v1/api/webdl/createwebdownload'), isEmpty);
+        expect(server.requestsTo('/v1/api/webdl/mylist'), isNotEmpty);
+      },
+    );
+
+    test(
+      'restart mid-download from TorBox: requests fresh link and sends Range, working when Range is honoured and when ignored',
+      () async {
+        const secretKey = 'restart-dl-secret-key';
+        await Settings.instance.set('torbox_api_key', secretKey);
+        final payload = List<int>.generate(128, (i) => i);
+        server.cdnFiles['tb-resume.bin'] = payload;
+        server.cdnFiles['tb-norange.bin'] = payload;
+
+        server.apiHandlers['webdl/mylist'] = (req) {
+          final id = int.parse(req.queryParameters['id']!);
+          final name = id == 402 ? 'tb-resume.bin' : 'tb-norange.bin';
+          return FakeJsonResponse(
+            body: {
+              'success': true,
+              'error': null,
+              'detail': 'ok',
+              'data': {
+                'id': id,
+                'name': name,
+                'download_state': 'cached',
+                'download_finished': true,
+                'download_present': true,
+                'progress': 1.0,
+                'files': [
+                  {
+                    'id': 3,
+                    'name': '$name/$name',
+                    'short_name': name,
+                    'size': payload.length,
+                  },
+                ],
+              },
+            },
+          );
+        };
+        server.apiHandlers['webdl/requestdl'] = (req) {
+          final id = int.parse(req.queryParameters['web_id']!);
+          final name = id == 402 ? 'tb-resume.bin' : 'tb-norange.bin';
+          return FakeJsonResponse(
+            body: {
+              'success': true,
+              'error': null,
+              'detail': 'ok',
+              'data': '${server.cdnFileUrl(name)}?token=$secretKey',
+            },
+          );
+        };
+
+        // 1. Fake honours Range (206 Partial Content)
+        server.rangeSupported = true;
+        await File(
+          p.join(tmp.path, 'tb-resume.bin.part'),
+        ).writeAsBytes(payload.sublist(0, 40));
+        await File(p.join(tmp.path, 'downloads.json')).writeAsString(
+          jsonEncode([
+            {
+              'id': '402',
+              'title': 'TB Resume',
+              'url': server.originalFileUrl('tb-resume.bin'),
+              'kind': 'direct',
+              'fileName': 'tb-resume.bin',
+              'source': 'torbox',
+              'torboxId': 402,
+              'state': 'waiting',
+            },
+          ]),
+        );
+
+        final downloads1 = Downloads(
+          downloadsDir: tmp,
+          torbox: TorBoxClient(baseUrl: server.apiBase),
+          torboxPollInterval: const Duration(milliseconds: 20),
+        );
+        await downloads1.init();
+        await waitForTerminalState(downloads1.jobs.first);
+
+        expect(downloads1.jobs.first.state, 'done');
+        expect(downloads1.jobs.first.source, 'torbox');
+        expect(
+          await File(p.join(tmp.path, 'tb-resume.bin')).readAsBytes(),
+          payload,
+        );
+        expect(server.requestsTo('/v1/api/webdl/createwebdownload'), isEmpty);
+        expect(server.requestsTo('/v1/api/webdl/requestdl'), hasLength(1));
+        expect(
+          server.requestsTo('/cdn/tb-resume.bin').single.headers['range'],
+          'bytes=40-',
+        );
+
+        // 2. Fake ignores Range (returns 200 with full bytes)
+        server.rangeSupported = false;
+        server.clearRequests();
+        await File(
+          p.join(tmp.path, 'tb-norange.bin.part'),
+        ).writeAsBytes(payload.sublist(0, 25));
+        await File(p.join(tmp.path, 'downloads.json')).writeAsString(
+          jsonEncode([
+            {
+              'id': '403',
+              'title': 'TB No Range',
+              'url': server.originalFileUrl('tb-norange.bin'),
+              'kind': 'direct',
+              'fileName': 'tb-norange.bin',
+              'source': 'torbox',
+              'torboxId': 403,
+              'state': 'waiting',
+            },
+          ]),
+        );
+
+        final downloads2 = Downloads(
+          downloadsDir: tmp,
+          torbox: TorBoxClient(baseUrl: server.apiBase),
+          torboxPollInterval: const Duration(milliseconds: 20),
+        );
+        await downloads2.init();
+        await waitForTerminalState(downloads2.jobs.first);
+
+        expect(downloads2.jobs.first.state, 'done');
+        expect(downloads2.jobs.first.source, 'torbox');
+        expect(
+          await File(p.join(tmp.path, 'tb-norange.bin')).readAsBytes(),
+          payload,
+        );
+        expect(server.requestsTo('/v1/api/webdl/createwebdownload'), isEmpty);
+        expect(server.requestsTo('/v1/api/webdl/requestdl'), hasLength(1));
+        expect(
+          server.requestsTo('/cdn/tb-norange.bin').single.headers['range'],
+          'bytes=25-',
+        );
+      },
+    );
+
+    test(
+      'failed job does not delete TorBox entry, and retry tries TorBox again reusing torboxId',
+      () async {
+        await Settings.instance.set('torbox_api_key', 'secret-key-123');
+        final cdnBytes = utf8.encode('succeeded-on-retry');
+
+        // First attempt: TorBox CDN file is missing (404) AND original hoster is missing (404) -> job fails
+        server.apiHandlers['webdl/createwebdownload'] = (_) =>
+            const FakeJsonResponse(
+              body: {
+                'success': true,
+                'error': null,
+                'detail': 'ok',
+                'data': {'webdownload_id': 404},
+              },
+            );
+        server.apiHandlers['webdl/mylist'] = (_) => const FakeJsonResponse(
+          body: {
+            'success': true,
+            'error': null,
+            'detail': 'ok',
+            'data': {
+              'id': 404,
+              'name': 'retry-game.zip',
+              'download_state': 'cached',
+              'download_finished': true,
+              'download_present': true,
+              'progress': 1.0,
+              'files': [
+                {
+                  'id': 0,
+                  'name': 'retry-game.zip/retry-game.zip',
+                  'short_name': 'retry-game.zip',
+                  'size': 18,
+                },
+              ],
+            },
+          },
+        );
+        server.apiHandlers['webdl/requestdl'] = (_) => FakeJsonResponse(
+          body: {
+            'success': true,
+            'error': null,
+            'detail': 'ok',
+            'data': server.cdnFileUrl('retry-game.zip'),
+          },
+        );
+
+        final downloads = Downloads(
+          downloadsDir: tmp,
+          torbox: TorBoxClient(baseUrl: server.apiBase),
+          torboxPollInterval: const Duration(milliseconds: 20),
+        );
+        final job = await downloads.enqueue(
+          title: 'Retry Game',
+          url: server.originalFileUrl('retry-game.zip'),
+          kind: 'direct',
+        );
+        await waitForTerminalState(job);
+
+        expect(job.state, 'failed');
+        expect(job.torboxId, 404);
+        // Failed job MUST NOT send a delete to TorBox
+        expect(server.requestsTo('/v1/api/webdl/controlwebdownload'), isEmpty);
+
+        // Now TorBox CDN is healthy -> retry reuses torboxId 404 without a second create
+        server.clearRequests();
+        server.cdnFiles['retry-game.zip'] = cdnBytes;
+        downloads.retry(job);
+        await waitForTerminalState(job);
+
+        expect(job.state, 'done');
+        expect(job.source, 'torbox');
+        expect(await File(job.outPath!).readAsBytes(), cdnBytes);
+        expect(server.requestsTo('/v1/api/webdl/createwebdownload'), isEmpty);
+        expect(server.requestsTo('/v1/api/webdl/requestdl'), hasLength(1));
+        expect(server.requestsTo('/v1/api/webdl/controlwebdownload'), hasLength(1));
       },
     );
   });
