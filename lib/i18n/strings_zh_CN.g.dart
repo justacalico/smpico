@@ -339,6 +339,7 @@ class TranslationsZhCn with BaseTranslations<AppLocale, Translations> implements
 	@override String get torbox => 'TorBox';
 	@override String get torboxEnabled => '使用 TorBox 加速下载';
 	@override String get torboxEnabledHint => '优先通过 TorBox 下载支持的网盘，遇到问题时自动回退到原始链接';
+	@override String get torboxExperimentalNote => '实验性功能，默认关闭：TorBox 目前无法处理这些网盘。等他们修复支持后再开启。';
 	@override String get torboxApiKey => 'TorBox API 密钥';
 	@override String get torboxApiKeyHint => '可在 torbox.app/settings 获取密钥。绝不写入日志';
 	@override String get torboxTest => '测试';
@@ -358,6 +359,7 @@ class TranslationsZhCn with BaseTranslations<AppLocale, Translations> implements
 	@override String torboxEta({required Object arg1}) => '预计 ${arg1}';
 	@override String torboxFallbackNotice({required Object arg1}) => 'TorBox 无法提供此文件（${arg1}），已改用原始链接';
 	@override String get copyLog => '复制错误和日志';
+	@override String get downloadReconnecting => '连接中断，正在重新连接…';
 	@override String get logCopied => '错误和日志已复制到剪贴板';
 	@override String get retry => '重试';
 }
@@ -669,6 +671,7 @@ extension on TranslationsZhCn {
 			'torbox' => 'TorBox',
 			'torboxEnabled' => '使用 TorBox 加速下载',
 			'torboxEnabledHint' => '优先通过 TorBox 下载支持的网盘，遇到问题时自动回退到原始链接',
+			'torboxExperimentalNote' => '实验性功能，默认关闭：TorBox 目前无法处理这些网盘。等他们修复支持后再开启。',
 			'torboxApiKey' => 'TorBox API 密钥',
 			'torboxApiKeyHint' => '可在 torbox.app/settings 获取密钥。绝不写入日志',
 			'torboxTest' => '测试',
@@ -688,6 +691,7 @@ extension on TranslationsZhCn {
 			'torboxEta' => ({required Object arg1}) => '预计 ${arg1}',
 			'torboxFallbackNotice' => ({required Object arg1}) => 'TorBox 无法提供此文件（${arg1}），已改用原始链接',
 			'copyLog' => '复制错误和日志',
+			'downloadReconnecting' => '连接中断，正在重新连接…',
 			'logCopied' => '错误和日志已复制到剪贴板',
 			'retry' => '重试',
 			_ => null,

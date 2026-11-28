@@ -579,7 +579,7 @@ class _GameDetailsState extends State<_GameDetails> {
 
   bool _isTorBoxConfigured() {
     final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
-    final enabled = Settings.instance.get<bool>('torbox_enabled', true);
+    final enabled = Settings.instance.get<bool>('torbox_enabled', false);
     return apiKey.isNotEmpty && enabled;
   }
 

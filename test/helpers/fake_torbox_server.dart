@@ -51,6 +51,10 @@ class FakeTorBoxServer {
   /// then nothing until the completer completes, then the rest.
   final Map<String, Completer<void>> originalStalls = {};
 
+  /// Original-hoster file names whose next N responses drop the connection
+  /// halfway through the requested range (the value counts down).
+  final Map<String, int> originalDrops = {};
+
   /// CDN file names whose response drops the connection halfway through.
   final Set<String> cdnTruncated = {};
 
@@ -120,6 +124,12 @@ class FakeTorBoxServer {
         await _serveStalled(req, originalFiles[name]!, stall.future);
         return;
       }
+      final drops = originalDrops[name] ?? 0;
+      if (drops > 0 && originalFiles[name] != null) {
+        originalDrops[name] = drops - 1;
+        await _serveDropped(req, originalFiles[name]!, headers['range']);
+        return;
+      }
       await _serveFile(req, originalFiles[name], headers['range']);
       return;
     }
@@ -166,6 +176,33 @@ class FakeTorBoxServer {
     res.headers.contentLength = bytes.length;
     final socket = await res.detachSocket();
     socket.add(bytes.sublist(0, bytes.length ~/ 2));
+    await socket.flush();
+    socket.destroy();
+  }
+
+  /// Answer [range] (or the whole file) with correct headers, send half the
+  /// body, then drop the socket.
+  Future<void> _serveDropped(
+    HttpRequest req,
+    List<int> bytes,
+    String? range,
+  ) async {
+    final res = req.response;
+    final m = RegExp(r'^bytes=(\d+)-').firstMatch(range ?? '');
+    final start = m != null ? int.parse(m.group(1)!) : 0;
+    final slice = bytes.sublist(start);
+    if (m != null) {
+      res.statusCode = HttpStatus.partialContent;
+      res.headers.set(
+        HttpHeaders.contentRangeHeader,
+        'bytes $start-${bytes.length - 1}/${bytes.length}',
+      );
+    } else {
+      res.statusCode = HttpStatus.ok;
+    }
+    res.headers.contentLength = slice.length;
+    final socket = await res.detachSocket();
+    socket.add(slice.sublist(0, slice.length ~/ 2));
     await socket.flush();
     socket.destroy();
   }

@@ -32,6 +32,9 @@ class DownloadJob extends ChangeNotifier {
   /// Current transfer speed in bytes/s (smoothed), 0 when not transferring.
   /// Not persisted.
   int speed = 0;
+
+  /// True while a dropped original-link transfer waits to reconnect.
+  bool reconnecting = false;
   String? error;
   String? outPath;
 
@@ -109,6 +112,7 @@ class Downloads extends ChangeNotifier {
     DateTime Function()? clock,
     this._torboxPollInterval = const Duration(seconds: 5),
     this._speedSampleInterval = const Duration(seconds: 1),
+    this._retryDelay = const Duration(seconds: 2),
   }) : _dio =
            dio ??
            Dio(
@@ -126,6 +130,14 @@ class Downloads extends ChangeNotifier {
   final TorBoxClient _torbox;
   final Duration _torboxPollInterval;
   final Duration _speedSampleInterval;
+  final Duration _retryDelay;
+
+  /// Reconnects allowed in a row without new bytes before a drop is fatal.
+  static const _maxRetriesWithoutProgress = 4;
+
+  /// Hard cap on reconnects per run, so a link that dies every few KB
+  /// doesn't loop forever.
+  static const _maxRetriesTotal = 30;
 
   TorBoxClient get torbox => _torbox;
 
@@ -144,7 +156,7 @@ class Downloads extends ChangeNotifier {
   bool get isTorBoxUsable {
     final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
     _syncTorBoxKeyState(apiKey: apiKey);
-    final enabled = Settings.instance.get<bool>('torbox_enabled', true);
+    final enabled = Settings.instance.get<bool>('torbox_enabled', false);
     if (apiKey.isEmpty || !enabled) return false;
     return !_torbox.isPausedForKey(apiKey);
   }
@@ -153,7 +165,7 @@ class Downloads extends ChangeNotifier {
   Future<Set<String>> checkTorBoxCacheFor(Iterable<String> urls) async {
     final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
     _syncTorBoxKeyState(apiKey: apiKey);
-    final enabled = Settings.instance.get<bool>('torbox_enabled', true);
+    final enabled = Settings.instance.get<bool>('torbox_enabled', false);
     if (apiKey.isEmpty || !enabled || _torbox.isPausedForKey(apiKey)) {
       return const {};
     }
@@ -251,7 +263,7 @@ class Downloads extends ChangeNotifier {
     }
     notifyListeners();
     final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
-    final enabled = Settings.instance.get<bool>('torbox_enabled', true);
+    final enabled = Settings.instance.get<bool>('torbox_enabled', false);
     for (final job in toPoll) {
       if (apiKey.isNotEmpty && enabled) {
         unawaited(_pollTorBoxFetch(job, apiKey, immediate: true));
@@ -443,7 +455,7 @@ class Downloads extends ChangeNotifier {
 
     final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
     _syncTorBoxKeyState(apiKey: apiKey);
-    final enabled = Settings.instance.get<bool>('torbox_enabled', true);
+    final enabled = Settings.instance.get<bool>('torbox_enabled', false);
     if (apiKey.isEmpty || !enabled || _torbox.isPausedForKey(apiKey)) {
       return null;
     }
@@ -731,6 +743,7 @@ class Downloads extends ChangeNotifier {
         headers: headers,
       ),
     );
+    job.reconnecting = false;
     final status = res.statusCode ?? 0;
     var append = false;
     if (offset > 0 && status == 206) {
@@ -844,9 +857,7 @@ class Downloads extends ChangeNotifier {
 
       job.source = 'original';
       job._notify();
-      final resolved = await _resolveUrl(job);
-      if (resolved == null) throw Exception('could not resolve link');
-      final outPath = await _transferUrl(job, resolved);
+      final outPath = await _transferOriginal(job);
       await _finish(job, outPath);
       return;
     } catch (e) {
@@ -859,6 +870,74 @@ class Downloads extends ChangeNotifier {
     notifyListeners();
     _persist();
     _pump();
+  }
+
+  /// Download from the original link, reconnecting when the connection
+  /// drops. Each attempt resolves the link again, since hoster links such as
+  /// Yandex's expire, and resumes the .part file with a Range request.
+  Future<String> _transferOriginal(DownloadJob job) async {
+    var total = 0;
+    var withoutProgress = 0;
+    while (true) {
+      final before = job.received;
+      try {
+        final resolved = await _resolveUrl(job);
+        if (resolved == null) throw Exception('could not resolve link');
+        return await _transferUrl(job, resolved);
+      } catch (e) {
+        if (job.cancelToken.isCancelled || !_isRetryable(e)) {
+          job.reconnecting = false;
+          rethrow;
+        }
+        withoutProgress = job.received > before ? 0 : withoutProgress + 1;
+        total++;
+        if (withoutProgress > _maxRetriesWithoutProgress ||
+            total > _maxRetriesTotal) {
+          job.reconnecting = false;
+          dlog('download giving up after $total reconnects: ${job.title}');
+          rethrow;
+        }
+        // 2s, 4s, 8s, 16s while nothing arrives; back to 2s after progress
+        final backoff = withoutProgress == 0 ? 1 : 1 << (withoutProgress - 1);
+        final wait = _retryDelay * backoff;
+        dlog(
+          'download dropped at ${job.received} bytes, reconnecting in '
+          '${wait.inMilliseconds}ms (attempt $total): ${job.title}: $e',
+        );
+        job.reconnecting = true;
+        job.speed = 0;
+        job._notify();
+        await Future.any([
+          Future<void>.delayed(wait),
+          job.cancelToken.whenCancel,
+        ]);
+        if (job.cancelToken.isCancelled) {
+          job.reconnecting = false;
+          rethrow;
+        }
+      }
+    }
+  }
+
+  /// Whether a failed transfer is worth reconnecting: dropped connections,
+  /// timeouts, server errors, and expired links. Not 404s or local errors.
+  static bool _isRetryable(Object e) {
+    if (e is DioException) {
+      switch (e.type) {
+        case DioExceptionType.cancel:
+          return false;
+        case DioExceptionType.badResponse:
+          final code = e.response?.statusCode ?? 0;
+          return code >= 500 || const {403, 408, 410, 429}.contains(code);
+        case DioExceptionType.unknown:
+          final inner = e.error;
+          return inner is IOException || inner is TimeoutException;
+        default:
+          return true; // connection errors and timeouts
+      }
+    }
+    if (e is StateError) return e.message.startsWith('incomplete download');
+    return e is IOException || e is TimeoutException;
   }
 
   bool _rangeSatisfies(Response res, int have) {

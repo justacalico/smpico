@@ -24,7 +24,9 @@ String transferSubtitle(DownloadJob j) {
   final parts = <String>[
     '${fmtBytes(j.received)} / ${j.total > 0 ? fmtBytes(j.total) : '?'}',
   ];
-  if (j.speed > 0) {
+  if (j.reconnecting) {
+    parts.add(t.downloadReconnecting);
+  } else if (j.speed > 0) {
     parts.add('${fmtBytes(j.speed)}/s');
     if (j.total > j.received) {
       final eta = (j.total - j.received) ~/ j.speed;

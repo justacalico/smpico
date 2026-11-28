@@ -129,7 +129,8 @@ class _SettingsPageState extends State<SettingsPage> {
             t.torboxEnabled,
             t.torboxEnabledHint,
             'torbox_enabled',
-            true,
+            false,
+            warning: t.torboxExperimentalNote,
           ),
           _row(
             t.torboxApiKey,
@@ -268,7 +269,12 @@ class _SettingsPageState extends State<SettingsPage> {
     child: Text(t.toUpperCase(), style: EZText.group),
   );
 
-  Widget _row(String label, String hint, Widget trailing) {
+  Widget _row(
+    String label,
+    String hint,
+    Widget trailing, {
+    String? warning,
+  }) {
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -288,6 +294,29 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
                 if (hint.isNotEmpty) Text(hint, style: EZText.hint),
+                if (warning != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.science_outlined,
+                          size: 13,
+                          color: EZColors.warn,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            warning,
+                            style: const TextStyle(
+                              color: EZColors.warn,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
@@ -328,11 +357,18 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Widget _switch(String label, String hint, String key, bool def) {
+  Widget _switch(
+    String label,
+    String hint,
+    String key,
+    bool def, {
+    String? warning,
+  }) {
     final v = Settings.instance.get(key, def);
     return _row(
       label,
       hint,
+      warning: warning,
       Switch(
         value: v,
         activeThumbColor: EZColors.accent,

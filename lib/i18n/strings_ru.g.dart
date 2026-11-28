@@ -342,6 +342,7 @@ class TranslationsRu with BaseTranslations<AppLocale, Translations> implements T
 	@override String get torbox => 'TorBox';
 	@override String get torboxEnabled => 'Использовать TorBox для загрузок';
 	@override String get torboxEnabledHint => 'Сначала пробовать TorBox для поддерживаемых хостингов и переключаться на исходную ссылку при любой ошибке';
+	@override String get torboxExperimentalNote => 'Экспериментально, по умолчанию выключено: сейчас TorBox не справляется с этими хостингами. Включите снова, когда они исправят поддержку на своей стороне.';
 	@override String get torboxApiKey => 'API-ключ TorBox';
 	@override String get torboxApiKeyHint => 'Получите ключ на torbox.app/settings. Не записывается в логи';
 	@override String get torboxTest => 'Проверить';
@@ -361,6 +362,7 @@ class TranslationsRu with BaseTranslations<AppLocale, Translations> implements T
 	@override String torboxEta({required Object arg1}) => 'Осталось ${arg1}';
 	@override String torboxFallbackNotice({required Object arg1}) => 'TorBox не смог отдать файл (${arg1}), поэтому используется исходная ссылка';
 	@override String get copyLog => 'Копировать ошибку и журнал';
+	@override String get downloadReconnecting => 'Соединение прервалось, переподключаемся…';
 	@override String get logCopied => 'Ошибка и журнал скопированы в буфер обмена';
 	@override String get retry => 'Повторить';
 }
@@ -672,6 +674,7 @@ extension on TranslationsRu {
 			'torbox' => 'TorBox',
 			'torboxEnabled' => 'Использовать TorBox для загрузок',
 			'torboxEnabledHint' => 'Сначала пробовать TorBox для поддерживаемых хостингов и переключаться на исходную ссылку при любой ошибке',
+			'torboxExperimentalNote' => 'Экспериментально, по умолчанию выключено: сейчас TorBox не справляется с этими хостингами. Включите снова, когда они исправят поддержку на своей стороне.',
 			'torboxApiKey' => 'API-ключ TorBox',
 			'torboxApiKeyHint' => 'Получите ключ на torbox.app/settings. Не записывается в логи',
 			'torboxTest' => 'Проверить',
@@ -691,6 +694,7 @@ extension on TranslationsRu {
 			'torboxEta' => ({required Object arg1}) => 'Осталось ${arg1}',
 			'torboxFallbackNotice' => ({required Object arg1}) => 'TorBox не смог отдать файл (${arg1}), поэтому используется исходная ссылка',
 			'copyLog' => 'Копировать ошибку и журнал',
+			'downloadReconnecting' => 'Соединение прервалось, переподключаемся…',
 			'logCopied' => 'Ошибка и журнал скопированы в буфер обмена',
 			'retry' => 'Повторить',
 			_ => null,

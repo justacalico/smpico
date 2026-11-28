@@ -942,6 +942,9 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// en: 'Try TorBox first for supported hosters and fall back to the original link on any issue'
 	String get torboxEnabledHint => 'Try TorBox first for supported hosters and fall back to the original link on any issue';
 
+	/// en: 'Experimental, off by default: TorBox isn't delivering these hosters right now. Turn it back on once they fix it on their end.'
+	String get torboxExperimentalNote => 'Experimental, off by default: TorBox isn\'t delivering these hosters right now. Turn it back on once they fix it on their end.';
+
 	/// en: 'TorBox API key'
 	String get torboxApiKey => 'TorBox API key';
 
@@ -998,6 +1001,9 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	/// en: 'Copy error and log'
 	String get copyLog => 'Copy error and log';
+
+	/// en: 'Connection dropped, reconnecting…'
+	String get downloadReconnecting => 'Connection dropped, reconnecting…';
 
 	/// en: 'Error and log copied to clipboard'
 	String get logCopied => 'Error and log copied to clipboard';
@@ -1313,6 +1319,7 @@ extension on Translations {
 			'torbox' => 'TorBox',
 			'torboxEnabled' => 'Use TorBox for downloads',
 			'torboxEnabledHint' => 'Try TorBox first for supported hosters and fall back to the original link on any issue',
+			'torboxExperimentalNote' => 'Experimental, off by default: TorBox isn\'t delivering these hosters right now. Turn it back on once they fix it on their end.',
 			'torboxApiKey' => 'TorBox API key',
 			'torboxApiKeyHint' => 'Get your key from torbox.app/settings. Never written to logs',
 			'torboxTest' => 'Test',
@@ -1332,6 +1339,7 @@ extension on Translations {
 			'torboxEta' => ({required Object arg1}) => 'ETA ${arg1}',
 			'torboxFallbackNotice' => ({required Object arg1}) => 'TorBox couldn\'t deliver this file (${arg1}), so it\'s using the original link instead',
 			'copyLog' => 'Copy error and log',
+			'downloadReconnecting' => 'Connection dropped, reconnecting…',
 			'logCopied' => 'Error and log copied to clipboard',
 			'retry' => 'Retry',
 			_ => null,

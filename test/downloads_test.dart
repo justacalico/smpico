@@ -325,6 +325,71 @@ void main() {
     },
   );
 
+  test('dropped original download reconnects and resumes', () async {
+    final payload = List<int>.generate(64 * 1024, (i) => i % 251);
+    server.originalFiles['flaky-game.zip'] = payload;
+    server.originalDrops['flaky-game.zip'] = 3;
+
+    final downloads = Downloads(
+      downloadsDir: tmp,
+      retryDelay: const Duration(milliseconds: 10),
+    );
+    final job = await downloads.enqueue(
+      title: 'Flaky Game',
+      url: server.originalFileUrl('flaky-game.zip'),
+      kind: 'direct',
+    );
+    await waitForTerminalState(job);
+
+    expect(job.state, 'done');
+    expect(job.reconnecting, isFalse);
+    expect(await File(job.outPath!).readAsBytes(), payload);
+    final reqs = server.requestsTo('/hoster/flaky-game.zip');
+    expect(reqs, hasLength(4));
+    expect(reqs.first.headers['range'], isNull);
+    // every reconnect resumes where the last one stopped
+    for (final r in reqs.skip(1)) {
+      expect(r.headers['range'], matches(RegExp(r'^bytes=[1-9]\d*-$')));
+    }
+  });
+
+  test('a download that keeps dropping without progress gives up', () async {
+    server.originalFiles['dead-game.zip'] = [1];
+    // a 1-byte file dropped halfway sends 0 bytes: no progress, ever
+    server.originalDrops['dead-game.zip'] = 100;
+
+    final downloads = Downloads(
+      downloadsDir: tmp,
+      retryDelay: const Duration(milliseconds: 1),
+    );
+    final job = await downloads.enqueue(
+      title: 'Dead Game',
+      url: server.originalFileUrl('dead-game.zip'),
+      kind: 'direct',
+    );
+    await waitForTerminalState(job);
+
+    expect(job.state, 'failed');
+    expect(job.reconnecting, isFalse);
+    // first try plus 4 reconnects without progress
+    expect(server.requestsTo('/hoster/dead-game.zip'), hasLength(5));
+  });
+
+  test('a 404 from the original link fails without reconnecting', () async {
+    final downloads = Downloads(
+      downloadsDir: tmp,
+      retryDelay: const Duration(milliseconds: 1),
+    );
+    final job = await downloads.enqueue(
+      title: 'Missing Game',
+      url: server.originalFileUrl('missing-game.zip'),
+      kind: 'direct',
+    );
+    await waitForTerminalState(job);
+    expect(job.state, 'failed');
+    expect(server.requestsTo('/hoster/missing-game.zip'), hasLength(1));
+  });
+
   test(
     'speed drops to 0 while a connection stalls, without waiting for bytes',
     () async {

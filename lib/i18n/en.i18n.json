@@ -301,6 +301,7 @@
   "torbox": "TorBox",
   "torboxEnabled": "Use TorBox for downloads",
   "torboxEnabledHint": "Try TorBox first for supported hosters and fall back to the original link on any issue",
+  "torboxExperimentalNote": "Experimental, off by default: TorBox isn't delivering these hosters right now. Turn it back on once they fix it on their end.",
   "torboxApiKey": "TorBox API key",
   "torboxApiKeyHint": "Get your key from torbox.app/settings. Never written to logs",
   "torboxTest": "Test",
@@ -320,6 +321,7 @@
   "torboxEta": "ETA {arg1}",
   "torboxFallbackNotice": "TorBox couldn't deliver this file ({arg1}), so it's using the original link instead",
   "copyLog": "Copy error and log",
+  "downloadReconnecting": "Connection dropped, reconnecting…",
   "logCopied": "Error and log copied to clipboard",
   "retry": "Retry"
 }
