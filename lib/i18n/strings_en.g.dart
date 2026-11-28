@@ -932,6 +932,42 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	/// en: 'Show English translation'
 	String get showTranslation => 'Show English translation';
+
+	/// en: 'TorBox'
+	String get torbox => 'TorBox';
+
+	/// en: 'Use TorBox for downloads'
+	String get torboxEnabled => 'Use TorBox for downloads';
+
+	/// en: 'Try TorBox first for supported hosters and fall back to the original link on any issue'
+	String get torboxEnabledHint => 'Try TorBox first for supported hosters and fall back to the original link on any issue';
+
+	/// en: 'TorBox API key'
+	String get torboxApiKey => 'TorBox API key';
+
+	/// en: 'Get your key from torbox.app/settings. Never written to logs'
+	String get torboxApiKeyHint => 'Get your key from torbox.app/settings. Never written to logs';
+
+	/// en: 'Test'
+	String get torboxTest => 'Test';
+
+	/// en: 'Testing…'
+	String get torboxTesting => 'Testing…';
+
+	/// en: 'Valid, plan {arg1}'
+	String torboxKeyValid({required Object arg1}) => 'Valid, plan ${arg1}';
+
+	/// en: 'Invalid key'
+	String get torboxKeyInvalid => 'Invalid key';
+
+	/// en: 'TorBox'
+	String get torboxSourceTorBox => 'TorBox';
+
+	/// en: 'Original link'
+	String get torboxSourceOriginal => 'Original link';
+
+	/// en: 'TorBox paused: {arg1}'
+	String torboxKeyPausedNotice({required Object arg1}) => 'TorBox paused: ${arg1}';
 }
 
 /// The flat map containing all translations for locale <en>.
@@ -1238,6 +1274,18 @@ extension on Translations {
 			'libreTranslateAddressHint' => 'Address of a LibreTranslate server, e.g. http://localhost:5000. Leave empty to skip it',
 			'showOriginal' => 'Show original text',
 			'showTranslation' => 'Show English translation',
+			'torbox' => 'TorBox',
+			'torboxEnabled' => 'Use TorBox for downloads',
+			'torboxEnabledHint' => 'Try TorBox first for supported hosters and fall back to the original link on any issue',
+			'torboxApiKey' => 'TorBox API key',
+			'torboxApiKeyHint' => 'Get your key from torbox.app/settings. Never written to logs',
+			'torboxTest' => 'Test',
+			'torboxTesting' => 'Testing…',
+			'torboxKeyValid' => ({required Object arg1}) => 'Valid, plan ${arg1}',
+			'torboxKeyInvalid' => 'Invalid key',
+			'torboxSourceTorBox' => 'TorBox',
+			'torboxSourceOriginal' => 'Original link',
+			'torboxKeyPausedNotice' => ({required Object arg1}) => 'TorBox paused: ${arg1}',
 			_ => null,
 		};
 	}

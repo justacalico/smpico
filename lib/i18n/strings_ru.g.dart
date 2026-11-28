@@ -339,6 +339,18 @@ class TranslationsRu with BaseTranslations<AppLocale, Translations> implements T
 	@override String get libreTranslateAddressHint => 'Адрес сервера LibreTranslate, например http://localhost:5000. Оставьте пустым, чтобы не использовать';
 	@override String get showOriginal => 'Показать оригинал';
 	@override String get showTranslation => 'Показать английский перевод';
+	@override String get torbox => 'TorBox';
+	@override String get torboxEnabled => 'Использовать TorBox для загрузок';
+	@override String get torboxEnabledHint => 'Сначала пробовать TorBox для поддерживаемых хостингов и переключаться на исходную ссылку при любой ошибке';
+	@override String get torboxApiKey => 'API-ключ TorBox';
+	@override String get torboxApiKeyHint => 'Получите ключ на torbox.app/settings. Не записывается в логи';
+	@override String get torboxTest => 'Проверить';
+	@override String get torboxTesting => 'Проверка…';
+	@override String torboxKeyValid({required Object arg1}) => 'Действителен, тариф ${arg1}';
+	@override String get torboxKeyInvalid => 'Недействительный ключ';
+	@override String get torboxSourceTorBox => 'TorBox';
+	@override String get torboxSourceOriginal => 'Исходная ссылка';
+	@override String torboxKeyPausedNotice({required Object arg1}) => 'TorBox приостановлен: ${arg1}';
 }
 
 /// The flat map containing all translations for locale <ru>.
@@ -645,6 +657,18 @@ extension on TranslationsRu {
 			'libreTranslateAddressHint' => 'Адрес сервера LibreTranslate, например http://localhost:5000. Оставьте пустым, чтобы не использовать',
 			'showOriginal' => 'Показать оригинал',
 			'showTranslation' => 'Показать английский перевод',
+			'torbox' => 'TorBox',
+			'torboxEnabled' => 'Использовать TorBox для загрузок',
+			'torboxEnabledHint' => 'Сначала пробовать TorBox для поддерживаемых хостингов и переключаться на исходную ссылку при любой ошибке',
+			'torboxApiKey' => 'API-ключ TorBox',
+			'torboxApiKeyHint' => 'Получите ключ на torbox.app/settings. Не записывается в логи',
+			'torboxTest' => 'Проверить',
+			'torboxTesting' => 'Проверка…',
+			'torboxKeyValid' => ({required Object arg1}) => 'Действителен, тариф ${arg1}',
+			'torboxKeyInvalid' => 'Недействительный ключ',
+			'torboxSourceTorBox' => 'TorBox',
+			'torboxSourceOriginal' => 'Исходная ссылка',
+			'torboxKeyPausedNotice' => ({required Object arg1}) => 'TorBox приостановлен: ${arg1}',
 			_ => null,
 		};
 	}

@@ -297,5 +297,17 @@
   "libreTranslateAddress": "LibreTranslate address",
   "libreTranslateAddressHint": "Address of a LibreTranslate server, e.g. http://localhost:5000. Leave empty to skip it",
   "showOriginal": "Show original text",
-  "showTranslation": "Show English translation"
+  "showTranslation": "Show English translation",
+  "torbox": "TorBox",
+  "torboxEnabled": "Use TorBox for downloads",
+  "torboxEnabledHint": "Try TorBox first for supported hosters and fall back to the original link on any issue",
+  "torboxApiKey": "TorBox API key",
+  "torboxApiKeyHint": "Get your key from torbox.app/settings. Never written to logs",
+  "torboxTest": "Test",
+  "torboxTesting": "Testing…",
+  "torboxKeyValid": "Valid, plan {arg1}",
+  "torboxKeyInvalid": "Invalid key",
+  "torboxSourceTorBox": "TorBox",
+  "torboxSourceOriginal": "Original link",
+  "torboxKeyPausedNotice": "TorBox paused: {arg1}"
 }

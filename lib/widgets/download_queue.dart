@@ -247,6 +247,7 @@ class _QueueFlyout extends StatelessWidget {
           listenable: Downloads.instance,
           builder: (ctx, _) {
             final jobs = Downloads.instance.jobs;
+            final keyNotice = Downloads.instance.torboxKeyNotice;
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -262,6 +263,11 @@ class _QueueFlyout extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (keyNotice != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                    child: _TorBoxKeyNoticeBanner(notice: keyNotice),
+                  ),
                 if (jobs.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(
@@ -361,14 +367,22 @@ class _QueueJobRowState extends State<_QueueJobRow> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      j.title,
-                      style: const TextStyle(
-                        color: EZColors.textBright,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      overflow: TextOverflow.ellipsis,
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            j.title,
+                            style: const TextStyle(
+                              color: EZColors.textBright,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        _DownloadSourceBadge(source: j.source),
+                      ],
                     ),
                     Text(
                       subtitle,
@@ -377,6 +391,16 @@ class _QueueJobRowState extends State<_QueueJobRow> {
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
+                    if (j.fallbackReason != null &&
+                        j.fallbackReason!.isNotEmpty)
+                      Text(
+                        j.fallbackReason!,
+                        style: EZText.hint.copyWith(
+                          color: EZColors.warn,
+                          fontSize: 10,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
                   ],
                 ),
               ),
@@ -419,6 +443,78 @@ class _QueueJobRowState extends State<_QueueJobRow> {
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DownloadSourceBadge extends StatelessWidget {
+  final String source;
+  const _DownloadSourceBadge({required this.source});
+
+  @override
+  Widget build(BuildContext context) {
+    final isTorBox = source == 'torbox';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        color: isTorBox
+            ? EZColors.accent.withValues(alpha: 0.18)
+            : const Color(0xFF333333),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(
+          color: isTorBox
+              ? EZColors.accent.withValues(alpha: 0.5)
+              : const Color(0xFF444444),
+        ),
+      ),
+      child: Text(
+        isTorBox ? t.torboxSourceTorBox : t.torboxSourceOriginal,
+        style: TextStyle(
+          color: isTorBox ? EZColors.accent : EZColors.textDim,
+          fontSize: 9,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _TorBoxKeyNoticeBanner extends StatelessWidget {
+  final String notice;
+  const _TorBoxKeyNoticeBanner({required this.notice});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: EZColors.banner,
+        border: Border.all(color: EZColors.bannerBorder),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.warning_amber_rounded, size: 16, color: EZColors.warn),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              t.torboxKeyPausedNotice(arg1: notice),
+              style: const TextStyle(
+                color: EZColors.warn,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          EZIconButton(
+            Icons.close,
+            size: 20,
+            onPressed: Downloads.instance.dismissTorBoxKeyNotice,
+          ),
         ],
       ),
     );
