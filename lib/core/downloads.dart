@@ -75,6 +75,29 @@ class DownloadJob extends ChangeNotifier {
 
   DownloadJob(this.id, this.title, this.url, this.kind, this.targetDir);
 
+  /// Plain-text report of this job and the recent app log, for pasting into
+  /// a bug report. Secrets are already redacted where they are logged.
+  String diagnostics() {
+    final b = StringBuffer()
+      ..writeln('SMPico download report — ${DateTime.now().toIso8601String()}')
+      ..writeln('title:    $title')
+      ..writeln('url:      $url')
+      ..writeln('kind:     $kind')
+      ..writeln('source:   $source')
+      ..writeln('state:    $state')
+      ..writeln('file:     ${fileName ?? '-'}')
+      ..writeln('received: $received / $total bytes')
+      ..writeln('torboxId: ${torboxId ?? '-'}');
+    if (fallbackReason != null) b.writeln('fallback: $fallbackReason');
+    if (error != null) b.writeln('error:    $error');
+    b.writeln('\n--- recent log ---');
+    for (final line in recentLog()) {
+      if (line.contains('device details refreshed')) continue;
+      b.writeln(line);
+    }
+    return b.toString();
+  }
+
   void _notify() => notifyListeners();
 }
 
@@ -210,7 +233,11 @@ class Downloads extends ChangeNotifier {
       if (opts is Map) job.installAfter = _optionsFromMap(opts);
 
       final savedState = m['state'] as String?;
-      if (savedState == 'torbox_fetching' && job.torboxId != null) {
+      if (savedState == 'failed') {
+        job.state = 'failed';
+        job.error = m['error'] as String?;
+        job._forceOriginal = job.source == 'original';
+      } else if (savedState == 'torbox_fetching' && job.torboxId != null) {
         job.state = 'torbox_fetching';
         job.source = 'torbox';
         job.torboxStage = 'fetching';
@@ -244,7 +271,10 @@ class Downloads extends ChangeNotifier {
               j.state == 'waiting' ||
               j.state == 'torbox_fetching' ||
               j.state == 'downloading' ||
-              j.state == 'unpacking',
+              j.state == 'unpacking' ||
+              // kept so Retry (resuming the .part) and Remove (deleting it)
+              // still work after a restart
+              (j.state == 'failed' && j.fileName != null),
         )
         .map(
           (j) => {
@@ -256,9 +286,10 @@ class Downloads extends ChangeNotifier {
             'source': j.source,
             'torboxId': j.torboxId,
             if (j.fallbackReason != null) 'fallbackReason': j.fallbackReason,
-            'state': j.state == 'torbox_fetching'
-                ? 'torbox_fetching'
+            'state': j.state == 'torbox_fetching' || j.state == 'failed'
+                ? j.state
                 : 'waiting',
+            if (j.state == 'failed' && j.error != null) 'error': j.error,
             'installAfter': _optionsToMap(j.installAfter),
           },
         )

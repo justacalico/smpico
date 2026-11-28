@@ -321,5 +321,7 @@
   "torboxDownloadOriginalInstead": "Скачать по исходной ссылке",
   "torboxEta": "Осталось {arg1}",
   "torboxFallbackNotice": "TorBox не смог отдать файл ({arg1}), поэтому используется исходная ссылка",
+  "copyLog": "Копировать ошибку и журнал",
+  "logCopied": "Ошибка и журнал скопированы в буфер обмена",
   "retry": "Повторить"
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/devices.dart';
 import '../core/downloads.dart';
@@ -66,6 +67,24 @@ class TorBoxFallbackNote extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Copies a download's details and the recent app log to the clipboard.
+class CopyDownloadLogButton extends StatelessWidget {
+  final DownloadJob job;
+  final double size;
+  const CopyDownloadLogButton(this.job, {super.key, this.size = 24});
+
+  @override
+  Widget build(BuildContext context) => EZIconButton(
+    Icons.content_copy,
+    tooltip: t.copyLog,
+    size: size,
+    onPressed: () async {
+      await Clipboard.setData(ClipboardData(text: job.diagnostics()));
+      if (context.mounted) toast(context, t.logCopied);
+    },
+  );
 }
 
 /// Format an ETA in seconds as a compact human-readable duration.

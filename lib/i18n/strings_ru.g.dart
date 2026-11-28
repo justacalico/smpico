@@ -360,6 +360,8 @@ class TranslationsRu with BaseTranslations<AppLocale, Translations> implements T
 	@override String get torboxDownloadOriginalInstead => 'Скачать по исходной ссылке';
 	@override String torboxEta({required Object arg1}) => 'Осталось ${arg1}';
 	@override String torboxFallbackNotice({required Object arg1}) => 'TorBox не смог отдать файл (${arg1}), поэтому используется исходная ссылка';
+	@override String get copyLog => 'Копировать ошибку и журнал';
+	@override String get logCopied => 'Ошибка и журнал скопированы в буфер обмена';
 	@override String get retry => 'Повторить';
 }
 
@@ -688,6 +690,8 @@ extension on TranslationsRu {
 			'torboxDownloadOriginalInstead' => 'Скачать по исходной ссылке',
 			'torboxEta' => ({required Object arg1}) => 'Осталось ${arg1}',
 			'torboxFallbackNotice' => ({required Object arg1}) => 'TorBox не смог отдать файл (${arg1}), поэтому используется исходная ссылка',
+			'copyLog' => 'Копировать ошибку и журнал',
+			'logCopied' => 'Ошибка и журнал скопированы в буфер обмена',
 			'retry' => 'Повторить',
 			_ => null,
 		};

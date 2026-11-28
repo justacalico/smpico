@@ -121,6 +121,65 @@ void main() {
     },
   );
 
+  test('a failed download survives a restart and Retry resumes it', () async {
+    final payload = List<int>.generate(64, (i) => i);
+    server.originalFiles['failed-game.zip'] = payload;
+    await File(
+      p.join(tmp.path, 'failed-game.zip.part'),
+    ).writeAsBytes(payload.sublist(0, 24));
+    await File(p.join(tmp.path, 'downloads.json')).writeAsString(
+      jsonEncode([
+        {
+          'id': '1',
+          'title': 'Failed Game',
+          'url': server.originalFileUrl('failed-game.zip'),
+          'kind': 'direct',
+          'fileName': 'failed-game.zip',
+          'source': 'original',
+          'state': 'failed',
+          'error': 'HttpException: Connection closed',
+        },
+      ]),
+    );
+
+    final downloads = Downloads(downloadsDir: tmp);
+    await downloads.init();
+    final job = downloads.jobs.single;
+    // restored as failed, not restarted on its own
+    expect(job.state, 'failed');
+    expect(job.error, 'HttpException: Connection closed');
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(server.requestsTo('/hoster/failed-game.zip'), isEmpty);
+
+    downloads.retry(job);
+    await waitForTerminalState(job);
+    expect(job.state, 'done');
+    expect(await File(job.outPath!).readAsBytes(), payload);
+    expect(
+      server.requestsTo('/hoster/failed-game.zip').single.headers['range'],
+      'bytes=24-',
+    );
+  });
+
+  test('a failed download is saved to downloads.json', () async {
+    final downloads = Downloads(downloadsDir: tmp);
+    final job = await downloads.enqueue(
+      title: 'Missing Game',
+      url: server.originalFileUrl('missing-game.zip'),
+      kind: 'direct',
+    );
+    await waitForTerminalState(job);
+    expect(job.state, 'failed');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final saved =
+        jsonDecode(
+              await File(p.join(tmp.path, 'downloads.json')).readAsString(),
+            )
+            as List;
+    expect(saved.single['state'], 'failed');
+    expect(saved.single['error'], isNotNull);
+  });
+
   test('restored download keeps why it left TorBox', () async {
     server.originalFiles['fell-back.zip'] = utf8.encode('fell-back');
     final downloads = Downloads(downloadsDir: tmp);

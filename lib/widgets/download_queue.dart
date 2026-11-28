@@ -421,6 +421,8 @@ class _QueueJobRowState extends State<_QueueJobRow> {
               ),
               const SizedBox(width: 6),
               if (j.state == 'failed') ...[
+                CopyDownloadLogButton(j),
+                const SizedBox(width: 4),
                 EZIconButton(
                   Icons.refresh,
                   tooltip: t.retry,

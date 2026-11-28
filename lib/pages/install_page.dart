@@ -616,6 +616,8 @@ class _DownloadCardState extends State<_DownloadCard> {
                 ),
                 const SizedBox(width: 8),
                 if (j.state == 'failed') ...[
+                  CopyDownloadLogButton(j, size: 26),
+                  const SizedBox(width: 4),
                   EZIconButton(
                     Icons.refresh,
                     tooltip: t.retry,

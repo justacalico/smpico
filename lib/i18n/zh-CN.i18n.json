@@ -318,5 +318,7 @@
   "torboxDownloadOriginalInstead": "改用原始链接下载",
   "torboxEta": "预计 {arg1}",
   "torboxFallbackNotice": "TorBox 无法提供此文件（{arg1}），已改用原始链接",
+  "copyLog": "复制错误和日志",
+  "logCopied": "错误和日志已复制到剪贴板",
   "retry": "重试"
 }

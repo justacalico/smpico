@@ -357,6 +357,8 @@ class TranslationsZhCn with BaseTranslations<AppLocale, Translations> implements
 	@override String get torboxDownloadOriginalInstead => '改用原始链接下载';
 	@override String torboxEta({required Object arg1}) => '预计 ${arg1}';
 	@override String torboxFallbackNotice({required Object arg1}) => 'TorBox 无法提供此文件（${arg1}），已改用原始链接';
+	@override String get copyLog => '复制错误和日志';
+	@override String get logCopied => '错误和日志已复制到剪贴板';
 	@override String get retry => '重试';
 }
 
@@ -685,6 +687,8 @@ extension on TranslationsZhCn {
 			'torboxDownloadOriginalInstead' => '改用原始链接下载',
 			'torboxEta' => ({required Object arg1}) => '预计 ${arg1}',
 			'torboxFallbackNotice' => ({required Object arg1}) => 'TorBox 无法提供此文件（${arg1}），已改用原始链接',
+			'copyLog' => '复制错误和日志',
+			'logCopied' => '错误和日志已复制到剪贴板',
 			'retry' => '重试',
 			_ => null,
 		};
