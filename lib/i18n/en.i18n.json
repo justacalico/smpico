@@ -285,5 +285,17 @@
   "installedBadge": "Installed",
   "alreadyInstalled": "Already installed",
   "gameAlreadyInstalledReinstall": "{arg1} is already installed on the headset. Reinstall it?",
-  "reinstall": "Reinstall"
+  "reinstall": "Reinstall",
+  "translation": "Translation",
+  "translateGamePagesToEnglish": "Translate game pages to English",
+  "translateGamePagesToEnglishHint": "Descriptions, tags, notes and link names in other languages are translated when you open a game. Results are cached on this PC",
+  "translationService": "Translation service",
+  "translationServiceHint": "Tried first. The other services are used as a fallback",
+  "translationGoogle": "Google Translate (unofficial)",
+  "translationMyMemory": "MyMemory",
+  "translationLibre": "LibreTranslate (your server)",
+  "libreTranslateAddress": "LibreTranslate address",
+  "libreTranslateAddressHint": "Address of a LibreTranslate server, e.g. http://localhost:5000. Leave empty to skip it",
+  "showOriginal": "Show original text",
+  "showTranslation": "Show English translation"
 }

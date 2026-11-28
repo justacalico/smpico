@@ -896,6 +896,42 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	/// en: 'Reinstall'
 	String get reinstall => 'Reinstall';
+
+	/// en: 'Translation'
+	String get translation => 'Translation';
+
+	/// en: 'Translate game pages to English'
+	String get translateGamePagesToEnglish => 'Translate game pages to English';
+
+	/// en: 'Descriptions, tags, notes and link names in other languages are translated when you open a game. Results are cached on this PC'
+	String get translateGamePagesToEnglishHint => 'Descriptions, tags, notes and link names in other languages are translated when you open a game. Results are cached on this PC';
+
+	/// en: 'Translation service'
+	String get translationService => 'Translation service';
+
+	/// en: 'Tried first. The other services are used as a fallback'
+	String get translationServiceHint => 'Tried first. The other services are used as a fallback';
+
+	/// en: 'Google Translate (unofficial)'
+	String get translationGoogle => 'Google Translate (unofficial)';
+
+	/// en: 'MyMemory'
+	String get translationMyMemory => 'MyMemory';
+
+	/// en: 'LibreTranslate (your server)'
+	String get translationLibre => 'LibreTranslate (your server)';
+
+	/// en: 'LibreTranslate address'
+	String get libreTranslateAddress => 'LibreTranslate address';
+
+	/// en: 'Address of a LibreTranslate server, e.g. http://localhost:5000. Leave empty to skip it'
+	String get libreTranslateAddressHint => 'Address of a LibreTranslate server, e.g. http://localhost:5000. Leave empty to skip it';
+
+	/// en: 'Show original text'
+	String get showOriginal => 'Show original text';
+
+	/// en: 'Show English translation'
+	String get showTranslation => 'Show English translation';
 }
 
 /// The flat map containing all translations for locale <en>.
@@ -1190,6 +1226,18 @@ extension on Translations {
 			'alreadyInstalled' => 'Already installed',
 			'gameAlreadyInstalledReinstall' => ({required Object arg1}) => '${arg1} is already installed on the headset. Reinstall it?',
 			'reinstall' => 'Reinstall',
+			'translation' => 'Translation',
+			'translateGamePagesToEnglish' => 'Translate game pages to English',
+			'translateGamePagesToEnglishHint' => 'Descriptions, tags, notes and link names in other languages are translated when you open a game. Results are cached on this PC',
+			'translationService' => 'Translation service',
+			'translationServiceHint' => 'Tried first. The other services are used as a fallback',
+			'translationGoogle' => 'Google Translate (unofficial)',
+			'translationMyMemory' => 'MyMemory',
+			'translationLibre' => 'LibreTranslate (your server)',
+			'libreTranslateAddress' => 'LibreTranslate address',
+			'libreTranslateAddressHint' => 'Address of a LibreTranslate server, e.g. http://localhost:5000. Leave empty to skip it',
+			'showOriginal' => 'Show original text',
+			'showTranslation' => 'Show English translation',
 			_ => null,
 		};
 	}

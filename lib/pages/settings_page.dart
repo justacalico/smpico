@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/catalog.dart';
 import '../core/packages.dart';
 import '../core/paths.dart';
+import '../core/translator.dart';
 import '../core/mcp_server.dart';
 import '../core/updater.dart';
 import '../i18n.dart';
@@ -139,6 +140,26 @@ class _SettingsPageState extends State<SettingsPage> {
               style: EZText.hint,
             ),
           ),
+          _section(t.translation),
+          _switch(
+            t.translateGamePagesToEnglish,
+            t.translateGamePagesToEnglishHint,
+            'translate_enabled',
+            true,
+          ),
+          _row(
+            t.translationService,
+            t.translationServiceHint,
+            _translationProviderPicker(),
+          ),
+          if (Settings.instance.get('translate_provider', 'google') ==
+                  'libre' ||
+              Settings.instance.get('translate_libre_url', '').isNotEmpty)
+            _row(
+              t.libreTranslateAddress,
+              t.libreTranslateAddressHint,
+              _libreAddress(),
+            ),
           _section(t.picolandCatalog),
           _switch(
             t.showGamesWithoutDownloadLinks,
@@ -367,6 +388,53 @@ class _SettingsPageState extends State<SettingsPage> {
         Settings.instance.set('accent', v);
         setState(() {});
       },
+    );
+  }
+
+  Widget _translationProviderPicker() {
+    final cur = Settings.instance.get('translate_provider', 'google');
+    return DropdownButton<String>(
+      value: Translator.providerIds.contains(cur) ? cur : 'google',
+      dropdownColor: EZColors.card,
+      underline: const SizedBox(),
+      style: const TextStyle(fontSize: 12, color: EZColors.text),
+      items: [
+        DropdownMenuItem(value: 'google', child: Text(t.translationGoogle)),
+        DropdownMenuItem(value: 'mymemory', child: Text(t.translationMyMemory)),
+        DropdownMenuItem(value: 'libre', child: Text(t.translationLibre)),
+      ],
+      onChanged: (v) {
+        if (v == null) return;
+        Settings.instance.set('translate_provider', v);
+        setState(() {});
+      },
+    );
+  }
+
+  Widget _libreAddress() {
+    return SizedBox(
+      width: 240,
+      child: TextFormField(
+        initialValue: Settings.instance.get('translate_libre_url', ''),
+        style: const TextStyle(fontSize: 12, color: EZColors.textBright),
+        decoration: InputDecoration(
+          isDense: true,
+          hintText: 'http://localhost:5000',
+          hintStyle: EZText.hint,
+          filled: true,
+          fillColor: EZColors.consoleBg,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: const BorderSide(color: Color(0xFF2C2C2C)),
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 8,
+            vertical: 8,
+          ),
+        ),
+        onChanged: (v) =>
+            Settings.instance.set('translate_libre_url', v.trim()),
+      ),
     );
   }
 

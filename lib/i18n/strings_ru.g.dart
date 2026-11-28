@@ -327,6 +327,18 @@ class TranslationsRu with BaseTranslations<AppLocale, Translations> implements T
 	@override String get alreadyInstalled => 'Уже установлено';
 	@override String gameAlreadyInstalledReinstall({required Object arg1}) => '${arg1} уже установлена на шлеме. Переустановить?';
 	@override String get reinstall => 'Переустановить';
+	@override String get translation => 'Перевод';
+	@override String get translateGamePagesToEnglish => 'Переводить страницы игр на английский';
+	@override String get translateGamePagesToEnglishHint => 'Описания, теги, заметки и названия ссылок на других языках переводятся при открытии игры. Результаты кэшируются на этом ПК';
+	@override String get translationService => 'Сервис перевода';
+	@override String get translationServiceHint => 'Пробуется первым. Остальные сервисы используются как запасные';
+	@override String get translationGoogle => 'Google Translate (неофициальный)';
+	@override String get translationMyMemory => 'MyMemory';
+	@override String get translationLibre => 'LibreTranslate (ваш сервер)';
+	@override String get libreTranslateAddress => 'Адрес LibreTranslate';
+	@override String get libreTranslateAddressHint => 'Адрес сервера LibreTranslate, например http://localhost:5000. Оставьте пустым, чтобы не использовать';
+	@override String get showOriginal => 'Показать оригинал';
+	@override String get showTranslation => 'Показать английский перевод';
 }
 
 /// The flat map containing all translations for locale <ru>.
@@ -621,6 +633,18 @@ extension on TranslationsRu {
 			'alreadyInstalled' => 'Уже установлено',
 			'gameAlreadyInstalledReinstall' => ({required Object arg1}) => '${arg1} уже установлена на шлеме. Переустановить?',
 			'reinstall' => 'Переустановить',
+			'translation' => 'Перевод',
+			'translateGamePagesToEnglish' => 'Переводить страницы игр на английский',
+			'translateGamePagesToEnglishHint' => 'Описания, теги, заметки и названия ссылок на других языках переводятся при открытии игры. Результаты кэшируются на этом ПК',
+			'translationService' => 'Сервис перевода',
+			'translationServiceHint' => 'Пробуется первым. Остальные сервисы используются как запасные',
+			'translationGoogle' => 'Google Translate (неофициальный)',
+			'translationMyMemory' => 'MyMemory',
+			'translationLibre' => 'LibreTranslate (ваш сервер)',
+			'libreTranslateAddress' => 'Адрес LibreTranslate',
+			'libreTranslateAddressHint' => 'Адрес сервера LibreTranslate, например http://localhost:5000. Оставьте пустым, чтобы не использовать',
+			'showOriginal' => 'Показать оригинал',
+			'showTranslation' => 'Показать английский перевод',
 			_ => null,
 		};
 	}

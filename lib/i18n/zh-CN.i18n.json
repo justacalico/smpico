@@ -284,5 +284,17 @@
   "installedBadge": "已安装",
   "alreadyInstalled": "已安装",
   "gameAlreadyInstalledReinstall": "{arg1} 已安装在头显上。重新安装？",
-  "reinstall": "重新安装"
+  "reinstall": "重新安装",
+  "translation": "翻译",
+  "translateGamePagesToEnglish": "将游戏页面翻译为英文",
+  "translateGamePagesToEnglishHint": "打开游戏时，会翻译其他语言的简介、标签、备注和链接名称。结果会缓存在本机",
+  "translationService": "翻译服务",
+  "translationServiceHint": "优先使用。其他服务作为备用",
+  "translationGoogle": "Google 翻译（非官方）",
+  "translationMyMemory": "MyMemory",
+  "translationLibre": "LibreTranslate（自建服务器）",
+  "libreTranslateAddress": "LibreTranslate 地址",
+  "libreTranslateAddressHint": "LibreTranslate 服务器地址，例如 http://localhost:5000。留空则不使用",
+  "showOriginal": "显示原文",
+  "showTranslation": "显示英文翻译"
 }

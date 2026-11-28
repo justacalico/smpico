@@ -324,6 +324,18 @@ class TranslationsZhCn with BaseTranslations<AppLocale, Translations> implements
 	@override String get alreadyInstalled => '已安装';
 	@override String gameAlreadyInstalledReinstall({required Object arg1}) => '${arg1} 已安装在头显上。重新安装？';
 	@override String get reinstall => '重新安装';
+	@override String get translation => '翻译';
+	@override String get translateGamePagesToEnglish => '将游戏页面翻译为英文';
+	@override String get translateGamePagesToEnglishHint => '打开游戏时，会翻译其他语言的简介、标签、备注和链接名称。结果会缓存在本机';
+	@override String get translationService => '翻译服务';
+	@override String get translationServiceHint => '优先使用。其他服务作为备用';
+	@override String get translationGoogle => 'Google 翻译（非官方）';
+	@override String get translationMyMemory => 'MyMemory';
+	@override String get translationLibre => 'LibreTranslate（自建服务器）';
+	@override String get libreTranslateAddress => 'LibreTranslate 地址';
+	@override String get libreTranslateAddressHint => 'LibreTranslate 服务器地址，例如 http://localhost:5000。留空则不使用';
+	@override String get showOriginal => '显示原文';
+	@override String get showTranslation => '显示英文翻译';
 }
 
 /// The flat map containing all translations for locale <zh-CN>.
@@ -618,6 +630,18 @@ extension on TranslationsZhCn {
 			'alreadyInstalled' => '已安装',
 			'gameAlreadyInstalledReinstall' => ({required Object arg1}) => '${arg1} 已安装在头显上。重新安装？',
 			'reinstall' => '重新安装',
+			'translation' => '翻译',
+			'translateGamePagesToEnglish' => '将游戏页面翻译为英文',
+			'translateGamePagesToEnglishHint' => '打开游戏时，会翻译其他语言的简介、标签、备注和链接名称。结果会缓存在本机',
+			'translationService' => '翻译服务',
+			'translationServiceHint' => '优先使用。其他服务作为备用',
+			'translationGoogle' => 'Google 翻译（非官方）',
+			'translationMyMemory' => 'MyMemory',
+			'translationLibre' => 'LibreTranslate（自建服务器）',
+			'libreTranslateAddress' => 'LibreTranslate 地址',
+			'libreTranslateAddressHint' => 'LibreTranslate 服务器地址，例如 http://localhost:5000。留空则不使用',
+			'showOriginal' => '显示原文',
+			'showTranslation' => '显示英文翻译',
 			_ => null,
 		};
 	}
