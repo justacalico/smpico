@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smpico/core/downloads.dart';
-import 'package:smpico/widgets/torbox_widgets.dart';
+import 'package:smpico/widgets/download_widgets.dart';
 
 DownloadJob _job({int received = 0, int total = 0, int speed = 0}) {
   final j = DownloadJob(

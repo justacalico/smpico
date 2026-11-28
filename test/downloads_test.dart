@@ -16,7 +16,7 @@ import 'helpers/fake_torbox_server.dart';
 
 Future<void> waitForState(
   DownloadJob job,
-  String targetState, {
+  DownloadState targetState, {
   Duration timeout = const Duration(seconds: 5),
 }) async {
   if (job.state == targetState) return;
@@ -39,10 +39,12 @@ Future<void> waitForTerminalState(
   DownloadJob job, {
   Duration timeout = const Duration(seconds: 5),
 }) async {
-  if (job.state == 'done' || job.state == 'failed') return;
+  if (job.state == DownloadState.done || job.state == DownloadState.failed) {
+    return;
+  }
   final completer = Completer<void>();
   void listener() {
-    if (job.state == 'done' || job.state == 'failed') {
+    if (job.state == DownloadState.done || job.state == DownloadState.failed) {
       if (!completer.isCompleted) completer.complete();
     }
   }
@@ -107,7 +109,7 @@ void main() {
       );
       await waitForTerminalState(job);
 
-      expect(job.state, 'done');
+      expect(job.state, DownloadState.done);
       expect(job.fileName, 'sample-game.zip');
       expect(job.outPath, p.join(tmp.path, 'sample-game.zip'));
 
@@ -146,14 +148,14 @@ void main() {
     await downloads.init();
     final job = downloads.jobs.single;
     // restored as failed, not restarted on its own
-    expect(job.state, 'failed');
+    expect(job.state, DownloadState.failed);
     expect(job.error, 'HttpException: Connection closed');
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(server.requestsTo('/hoster/failed-game.zip'), isEmpty);
 
     downloads.retry(job);
     await waitForTerminalState(job);
-    expect(job.state, 'done');
+    expect(job.state, DownloadState.done);
     expect(await File(job.outPath!).readAsBytes(), payload);
     expect(
       server.requestsTo('/hoster/failed-game.zip').single.headers['range'],
@@ -169,7 +171,7 @@ void main() {
       kind: 'direct',
     );
     await waitForTerminalState(job);
-    expect(job.state, 'failed');
+    expect(job.state, DownloadState.failed);
     await Future<void>.delayed(const Duration(milliseconds: 50));
     final saved =
         jsonDecode(
@@ -201,7 +203,7 @@ void main() {
     final job = downloads.jobs.single;
     expect(job.fallbackReason, 'failed (Processing)');
     await waitForTerminalState(job);
-    expect(job.state, 'done');
+    expect(job.state, DownloadState.done);
     expect(job.fallbackReason, 'failed (Processing)');
   });
 
@@ -220,7 +222,7 @@ void main() {
         kind: 'direct',
       );
       await waitForTerminalState(failed);
-      expect(failed.state, 'failed');
+      expect(failed.state, DownloadState.failed);
       expect(failed.fileName, isNotNull);
       final part = File(p.join(tmp.path, '${failed.fileName}.part'));
       await part.writeAsBytes([1, 2, 3]);
@@ -233,7 +235,7 @@ void main() {
         kind: 'direct',
       );
       await waitForTerminalState(done);
-      expect(done.state, 'done');
+      expect(done.state, DownloadState.done);
 
       await downloads.remove(failed);
       expect(await part.exists(), isFalse);
@@ -311,7 +313,7 @@ void main() {
       );
       await waitForTerminalState(job);
 
-      expect(job.state, 'done');
+      expect(job.state, DownloadState.done);
       expect(job.source, 'original');
       expect(job.fallbackReason, isNotNull);
       expect(await File(job.outPath!).readAsBytes(), origBytes);
@@ -341,7 +343,7 @@ void main() {
     );
     await waitForTerminalState(job);
 
-    expect(job.state, 'done');
+    expect(job.state, DownloadState.done);
     expect(job.reconnecting, isFalse);
     expect(await File(job.outPath!).readAsBytes(), payload);
     final reqs = server.requestsTo('/hoster/flaky-game.zip');
@@ -369,7 +371,7 @@ void main() {
     );
     await waitForTerminalState(job);
 
-    expect(job.state, 'failed');
+    expect(job.state, DownloadState.failed);
     expect(job.reconnecting, isFalse);
     // first try plus 4 reconnects without progress
     expect(server.requestsTo('/hoster/dead-game.zip'), hasLength(5));
@@ -390,7 +392,7 @@ void main() {
     while (job.received == 0) {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
-    expect(job.state, 'downloading');
+    expect(job.state, DownloadState.downloading);
 
     // the network comes back; the next request is served normally
     server.originalStalls.remove('hung-game.zip');
@@ -398,7 +400,7 @@ void main() {
     await waitForTerminalState(job);
     hang.complete();
 
-    expect(job.state, 'done');
+    expect(job.state, DownloadState.done);
     expect(await File(job.outPath!).readAsBytes(), payload);
     final reqs = server.requestsTo('/hoster/hung-game.zip');
     expect(reqs, hasLength(2));
@@ -422,7 +424,7 @@ void main() {
     }
 
     await downloads.pause(job);
-    expect(job.state, 'paused');
+    expect(job.state, DownloadState.paused);
     expect(job.error, isNull);
     final part = File(p.join(tmp.path, 'paused-game.zip.part'));
     expect(await part.length(), payload.length ~/ 2);
@@ -439,7 +441,7 @@ void main() {
     await waitForTerminalState(job);
     hang.complete();
 
-    expect(job.state, 'done');
+    expect(job.state, DownloadState.done);
     expect(await File(job.outPath!).readAsBytes(), payload);
     final reqs = server.requestsTo('/hoster/paused-game.zip');
     expect(reqs, hasLength(2));
@@ -469,14 +471,14 @@ void main() {
     final downloads = Downloads(downloadsDir: tmp);
     await downloads.init();
     final job = downloads.jobs.single;
-    expect(job.state, 'paused');
+    expect(job.state, DownloadState.paused);
     expect(job.received, 20);
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(server.requestsTo('/hoster/still-paused.zip'), isEmpty);
 
     downloads.resume(job);
     await waitForTerminalState(job);
-    expect(job.state, 'done');
+    expect(job.state, DownloadState.done);
     expect(await File(job.outPath!).readAsBytes(), payload);
     expect(
       server.requestsTo('/hoster/still-paused.zip').single.headers['range'],
@@ -507,7 +509,7 @@ void main() {
     await waitForTerminalState(job);
     hang.complete();
 
-    expect(job.state, 'done');
+    expect(job.state, DownloadState.done);
     expect(await File(job.outPath!).readAsBytes(), payload);
     expect(server.requestsTo('/hoster/silent-game.zip'), hasLength(2));
   });
@@ -523,7 +525,7 @@ void main() {
       kind: 'direct',
     );
     await waitForTerminalState(job);
-    expect(job.state, 'failed');
+    expect(job.state, DownloadState.failed);
     expect(server.requestsTo('/hoster/missing-game.zip'), hasLength(1));
   });
 
@@ -557,15 +559,15 @@ void main() {
 
       // first half arrives: a speed shows up
       await waitFor(() => job.speed > 0);
-      expect(job.state, 'downloading');
+      expect(job.state, DownloadState.downloading);
       // then the connection goes quiet: speed falls to 0 with no new chunks
       await waitFor(() => job.speed == 0);
-      expect(job.state, 'downloading');
+      expect(job.state, DownloadState.downloading);
       expect(job.received, lessThan(payload.length));
 
       resume.complete();
       await waitForTerminalState(job);
-      expect(job.state, 'done');
+      expect(job.state, DownloadState.done);
       expect(job.speed, 0);
       expect(await File(job.outPath!).readAsBytes(), payload);
     },
@@ -598,7 +600,7 @@ void main() {
       expect(downloads.jobs, hasLength(1));
       await waitForTerminalState(downloads.jobs.first);
 
-      expect(downloads.jobs.first.state, 'done');
+      expect(downloads.jobs.first.state, DownloadState.done);
       expect(
         await File(p.join(tmp.path, 'resumable.bin')).readAsBytes(),
         payload,
@@ -631,7 +633,7 @@ void main() {
       await downloads2.init();
       await waitForTerminalState(downloads2.jobs.first);
 
-      expect(downloads2.jobs.first.state, 'done');
+      expect(downloads2.jobs.first.state, DownloadState.done);
       expect(
         await File(p.join(tmp.path, 'no-range.bin')).readAsBytes(),
         payload,
@@ -674,7 +676,7 @@ void main() {
       );
       await waitForTerminalState(job);
 
-      expect(job.state, 'done');
+      expect(job.state, DownloadState.done);
       expect(job.source, 'original');
       expect(await File(job.outPath!).readAsBytes(), payload);
       expect(server.requests.where((r) => r.path.startsWith('/v1/api/')), isEmpty);
@@ -711,7 +713,7 @@ void main() {
       );
       await waitForTerminalState(job);
 
-      expect(job.state, 'done');
+      expect(job.state, DownloadState.done);
       expect(job.source, 'original');
       expect(await File(job.outPath!).readAsBytes(), payload);
       expect(server.requestsTo('/v1/api/webdl/hosters'), hasLength(1));
@@ -794,7 +796,7 @@ void main() {
         );
         await waitForTerminalState(job);
 
-        expect(job.state, 'done');
+        expect(job.state, DownloadState.done);
         expect(job.source, 'torbox');
         expect(job.fileName, 'torbox-real-game.zip');
         expect(job.outPath, p.join(tmp.path, 'torbox-real-game.zip'));
@@ -827,7 +829,7 @@ void main() {
       );
       await waitForTerminalState(job);
 
-      expect(job.state, 'done');
+      expect(job.state, DownloadState.done);
       expect(job.source, 'original');
       expect(await File(job.outPath!).readAsBytes(), payload);
       expect(server.requests.where((r) => r.path.startsWith('/v1/api/')), isEmpty);
@@ -864,7 +866,7 @@ void main() {
         );
         await waitForTerminalState(job1);
 
-        expect(job1.state, 'done');
+        expect(job1.state, DownloadState.done);
         expect(job1.source, 'original');
         expect(job1.fallbackReason, 'Web download not found in cache.');
         expect(await File(job1.outPath!).readAsBytes(), payload);
@@ -887,7 +889,7 @@ void main() {
         );
         await waitForTerminalState(job2);
 
-        expect(job2.state, 'done');
+        expect(job2.state, DownloadState.done);
         expect(job2.source, 'original');
         expect(job2.fallbackReason, 'Google Drive folders are not supported.');
         expect(await File(job2.outPath!).readAsBytes(), payload);
@@ -942,7 +944,7 @@ void main() {
         );
         await waitForTerminalState(job1);
 
-        expect(job1.state, 'done');
+        expect(job1.state, DownloadState.done);
         expect(job1.source, 'original');
         expect(job1.fallbackReason, 'failed (Processing)');
         expect(await File(job1.outPath!).readAsBytes(), payload);
@@ -977,7 +979,7 @@ void main() {
         );
         await waitForTerminalState(job2);
 
-        expect(job2.state, 'done');
+        expect(job2.state, DownloadState.done);
         expect(job2.source, 'original');
         expect(await File(job2.outPath!).readAsBytes(), payload);
         expect(server.requestsTo('/v1/api/webdl/controlwebdownload'), hasLength(1));
@@ -1064,7 +1066,7 @@ void main() {
         );
         await waitForTerminalState(job);
 
-        expect(job.state, 'done');
+        expect(job.state, DownloadState.done);
         expect(job.source, 'torbox');
         expect(sentLink, originalGdriveShare);
         expect(sentLink, isNot(contains('drive.usercontent.google.com')));
@@ -1137,7 +1139,7 @@ void main() {
             kind: 'direct',
           );
           await waitForTerminalState(job);
-          expect(job.state, 'done');
+          expect(job.state, DownloadState.done);
           expect(job.source, 'torbox');
         } finally {
           debugPrint = prevDebugPrint;
@@ -1214,7 +1216,7 @@ void main() {
         );
         await waitForTerminalState(job);
 
-        expect(job.state, 'done');
+        expect(job.state, DownloadState.done);
         expect(job.source, 'torbox');
         expect(job.chained, isNotNull);
         expect(job.chained!.sourcePath, job.outPath);
@@ -1299,7 +1301,7 @@ void main() {
           kind: 'direct',
         );
         await waitForTerminalState(j1);
-        expect(j1.state, 'done');
+        expect(j1.state, DownloadState.done);
         expect(j1.source, 'original');
         expect(downloads.torboxKeyNotice, 'Invalid API token.');
 
@@ -1311,7 +1313,7 @@ void main() {
           kind: 'direct',
         );
         await waitForTerminalState(j2);
-        expect(j2.state, 'done');
+        expect(j2.state, DownloadState.done);
         expect(j2.source, 'original');
         expect(server.requests.where((r) => r.path.startsWith('/v1/api/')), isEmpty);
 
@@ -1325,7 +1327,7 @@ void main() {
           kind: 'direct',
         );
         await waitForTerminalState(j3);
-        expect(j3.state, 'done');
+        expect(j3.state, DownloadState.done);
         expect(j3.source, 'torbox');
         expect(await File(j3.outPath!).readAsBytes(), cdnBytes);
       },
@@ -1404,7 +1406,7 @@ void main() {
           kind: 'direct',
         );
         await waitForTerminalState(j1);
-        expect(j1.state, 'done');
+        expect(j1.state, DownloadState.done);
         expect(j1.source, 'original');
         expect(downloads.torboxKeyNotice, isNull);
 
@@ -1418,7 +1420,7 @@ void main() {
           kind: 'direct',
         );
         await waitForTerminalState(j2);
-        expect(j2.state, 'done');
+        expect(j2.state, DownloadState.done);
         expect(j2.source, 'original');
         expect(server.requests.where((r) => r.path.startsWith('/v1/api/')), isEmpty);
 
@@ -1430,7 +1432,7 @@ void main() {
           kind: 'direct',
         );
         await waitForTerminalState(j3);
-        expect(j3.state, 'done');
+        expect(j3.state, DownloadState.done);
         expect(j3.source, 'torbox');
         expect(await File(j3.outPath!).readAsBytes(), cdnBytes);
       },
@@ -1549,7 +1551,7 @@ void main() {
           kind: 'direct',
         );
         await waitForTerminalState(j1);
-        expect(j1.state, 'done');
+        expect(j1.state, DownloadState.done);
         expect(j1.source, 'original');
         expect(server.requests.where((r) => r.path.startsWith('/v1/api/')), isEmpty);
 
@@ -1582,7 +1584,7 @@ void main() {
           kind: 'direct',
         );
         await waitForTerminalState(j2);
-        expect(j2.state, 'done');
+        expect(j2.state, DownloadState.done);
         expect(j2.source, 'original');
         expect(server.requests.where((r) => r.path.startsWith('/v1/api/')), isEmpty);
 
@@ -1610,7 +1612,7 @@ void main() {
           kind: 'direct',
         );
         await waitForTerminalState(j3);
-        expect(j3.state, 'done');
+        expect(j3.state, DownloadState.done);
         expect(j3.source, 'original');
         expect(downloads.isTorBoxUsable, isFalse);
 
@@ -1738,7 +1740,7 @@ void main() {
           torboxPollInterval: const Duration(milliseconds: 20),
         );
 
-        final states = <String>[];
+        final states = <DownloadState>[];
         final fetchSnapshots = <({double progress, int speed, int eta, String? stage})>[];
 
         final job = await downloads.enqueue(
@@ -1750,7 +1752,7 @@ void main() {
           if (states.isEmpty || states.last != job.state) {
             states.add(job.state);
           }
-          if (job.state == 'torbox_fetching') {
+          if (job.state == DownloadState.torboxFetching) {
             final snap = (
               progress: job.torboxProgress,
               speed: job.torboxSpeed,
@@ -1770,12 +1772,19 @@ void main() {
           job.removeListener(observer);
         }
 
-        expect(job.state, 'done');
+        expect(job.state, DownloadState.done);
         expect(job.source, 'torbox');
         expect(job.fileName, 'fetched-game.zip');
         expect(await File(job.outPath!).readAsBytes(), cdnBytes);
 
-        expect(states, containsAllInOrder(['torbox_fetching', 'downloading', 'done']));
+        expect(
+          states,
+          containsAllInOrder([
+            DownloadState.torboxFetching,
+            DownloadState.downloading,
+            DownloadState.done,
+          ]),
+        );
         expect(
           fetchSnapshots,
           containsAllInOrder([
@@ -1826,7 +1835,7 @@ void main() {
         await waitForTerminalState(job);
 
         expect(addOnlyIfCached, 'true');
-        expect(job.state, 'done');
+        expect(job.state, DownloadState.done);
         expect(job.source, 'original');
         expect(await File(job.outPath!).readAsBytes(), origBytes);
       },
@@ -1917,7 +1926,7 @@ void main() {
           url: server.originalFileUrl('first.zip'),
           kind: 'direct',
         );
-        await waitForState(job1, 'torbox_fetching');
+        await waitForState(job1, DownloadState.torboxFetching);
 
         // While job1 is still fetching on TorBox, enqueue job2 with max_concurrent_downloads = 1
         final job2 = await downloads.enqueue(
@@ -1927,16 +1936,16 @@ void main() {
         );
         await waitForTerminalState(job2);
 
-        expect(job2.state, 'done');
+        expect(job2.state, DownloadState.done);
         expect(job2.source, 'original');
         expect(await File(job2.outPath!).readAsBytes(), secondBytes);
         // job1 is still in torbox_fetching the whole time
-        expect(job1.state, 'torbox_fetching');
+        expect(job1.state, DownloadState.torboxFetching);
 
         // Now let job1 finish
         firstReady = true;
         await waitForTerminalState(job1);
-        expect(job1.state, 'done');
+        expect(job1.state, DownloadState.done);
         expect(job1.source, 'torbox');
         expect(await File(job1.outPath!).readAsBytes(), firstCdnBytes);
       },
@@ -1989,12 +1998,12 @@ void main() {
           url: server.originalFileUrl('switch-me.zip'),
           kind: 'direct',
         );
-        await waitForState(job, 'torbox_fetching');
+        await waitForState(job, DownloadState.torboxFetching);
 
         await downloads.switchToOriginal(job);
         await waitForTerminalState(job);
 
-        expect(job.state, 'done');
+        expect(job.state, DownloadState.done);
         expect(job.source, 'original');
         expect(await File(job.outPath!).readAsBytes(), origBytes);
 
@@ -2051,11 +2060,11 @@ void main() {
           url: server.originalFileUrl('cancel-me.zip'),
           kind: 'direct',
         );
-        await waitForState(job, 'torbox_fetching');
+        await waitForState(job, DownloadState.torboxFetching);
 
         await downloads.cancel(job);
 
-        expect(job.state, 'failed');
+        expect(job.state, DownloadState.failed);
         expect(job.error, 'cancelled');
         final deletes = server.requestsTo('/v1/api/webdl/controlwebdownload');
         expect(deletes, hasLength(1));
@@ -2152,7 +2161,7 @@ void main() {
 
         // Wait for multiple stalled polls — must remain in torbox_fetching with stage == stalled
         await stalledSeen.future.timeout(const Duration(seconds: 5));
-        expect(job.state, 'torbox_fetching');
+        expect(job.state, DownloadState.torboxFetching);
         expect(job.torboxStage, 'stalled');
         expect(job.torboxProgress, 0.4);
         expect(server.requestsTo('/hoster/stall-then-fail.zip'), isEmpty);
@@ -2161,7 +2170,7 @@ void main() {
         triggerError = true;
         await waitForTerminalState(job);
 
-        expect(job.state, 'done');
+        expect(job.state, DownloadState.done);
         expect(job.source, 'original');
         expect(job.fallbackReason, 'failed (Processing)');
         expect(await File(job.outPath!).readAsBytes(), origBytes);
@@ -2252,7 +2261,7 @@ void main() {
           url: server.originalFileUrl('resume-fetch.zip'),
           kind: 'direct',
         );
-        await waitForState(job1, 'torbox_fetching');
+        await waitForState(job1, DownloadState.torboxFetching);
 
         // Verify persisted downloads.json has torboxId and never the key or a CDN link
         final persistedRaw =
@@ -2274,7 +2283,7 @@ void main() {
         expect(downloads2.jobs.first.torboxId, 401);
         await waitForTerminalState(downloads2.jobs.first);
 
-        expect(downloads2.jobs.first.state, 'done');
+        expect(downloads2.jobs.first.state, DownloadState.done);
         expect(downloads2.jobs.first.source, 'torbox');
         expect(
           await File(downloads2.jobs.first.outPath!).readAsBytes(),
@@ -2363,7 +2372,7 @@ void main() {
         await downloads1.init();
         await waitForTerminalState(downloads1.jobs.first);
 
-        expect(downloads1.jobs.first.state, 'done');
+        expect(downloads1.jobs.first.state, DownloadState.done);
         expect(downloads1.jobs.first.source, 'torbox');
         expect(
           await File(p.join(tmp.path, 'tb-resume.bin')).readAsBytes(),
@@ -2405,7 +2414,7 @@ void main() {
         await downloads2.init();
         await waitForTerminalState(downloads2.jobs.first);
 
-        expect(downloads2.jobs.first.state, 'done');
+        expect(downloads2.jobs.first.state, DownloadState.done);
         expect(downloads2.jobs.first.source, 'torbox');
         expect(
           await File(p.join(tmp.path, 'tb-norange.bin')).readAsBytes(),
@@ -2480,7 +2489,7 @@ void main() {
         );
         await waitForTerminalState(job);
 
-        expect(job.state, 'failed');
+        expect(job.state, DownloadState.failed);
         expect(job.torboxId, 404);
         // Failed job MUST NOT send a delete to TorBox
         expect(server.requestsTo('/v1/api/webdl/controlwebdownload'), isEmpty);
@@ -2491,7 +2500,7 @@ void main() {
         downloads.retry(job);
         await waitForTerminalState(job);
 
-        expect(job.state, 'done');
+        expect(job.state, DownloadState.done);
         expect(job.source, 'torbox');
         expect(await File(job.outPath!).readAsBytes(), cdnBytes);
         expect(server.requestsTo('/v1/api/webdl/createwebdownload'), isEmpty);
@@ -2616,7 +2625,7 @@ void main() {
         );
         await waitForTerminalState(job);
 
-        expect(job.state, 'failed');
+        expect(job.state, DownloadState.failed);
         expect(job.torboxId, isNull);
         expect(job.fallbackReason, 'TorBox fetch failed');
 
@@ -2626,7 +2635,7 @@ void main() {
         downloads.retry(job);
         await waitForTerminalState(job);
 
-        expect(job.state, 'done');
+        expect(job.state, DownloadState.done);
         expect(job.source, 'torbox');
         expect(await File(job.outPath!).readAsBytes(), cdnBytes);
         expect(server.requestsTo('/v1/api/webdl/createwebdownload'), hasLength(1));

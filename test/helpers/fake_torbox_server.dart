@@ -146,7 +146,7 @@ class FakeTorBoxServer {
     if (path.startsWith('/cdn/')) {
       final name = Uri.decodeComponent(path.substring('/cdn/'.length));
       if (cdnTruncated.contains(name) && cdnFiles[name] != null) {
-        await _serveTruncated(req, cdnFiles[name]!);
+        await _serveDropped(req, cdnFiles[name]!, null);
         return;
       }
       await _serveFile(req, cdnFiles[name], headers['range']);
@@ -177,17 +177,6 @@ class FakeTorBoxServer {
     await resume;
     res.add(bytes.sublist(half));
     await res.close();
-  }
-
-  /// Send headers for the full file, half its bytes, then drop the socket.
-  Future<void> _serveTruncated(HttpRequest req, List<int> bytes) async {
-    final res = req.response;
-    res.statusCode = HttpStatus.ok;
-    res.headers.contentLength = bytes.length;
-    final socket = await res.detachSocket();
-    socket.add(bytes.sublist(0, bytes.length ~/ 2));
-    await socket.flush();
-    socket.destroy();
   }
 
   /// Answer [range] (or the whole file) with correct headers, send half the

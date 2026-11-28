@@ -17,7 +17,7 @@ void main() {
       'direct',
       Directory.systemTemp,
     )
-      ..state = 'failed'
+      ..state = DownloadState.failed
       ..fileName = 'diag.zip'
       ..received = 100
       ..total = 400

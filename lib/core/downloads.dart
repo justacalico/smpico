@@ -15,6 +15,50 @@ import 'paths.dart';
 import 'tools.dart';
 import 'torbox.dart';
 
+/// Lifecycle state of a [DownloadJob].
+enum DownloadState {
+  waiting('waiting'),
+  torboxFetching('torbox_fetching'),
+  downloading('downloading'),
+  paused('paused'),
+  unpacking('unpacking'),
+  done('done'),
+  failed('failed');
+
+  const DownloadState(this.wireName);
+
+  /// Persisted (`downloads.json`) and MCP wire representation.
+  final String wireName;
+
+  /// Whether the job is actively in progress (counted in queue badges and
+  /// shown with a live progress bar).
+  bool get isActive =>
+      this == waiting ||
+      this == torboxFetching ||
+      this == downloading ||
+      this == unpacking;
+
+  /// Whether the job occupies a concurrency slot in [Downloads].
+  bool get usesSlot => this == downloading || this == unpacking;
+
+  /// Whether the user can pause this job.
+  bool get isPausable =>
+      this == waiting || this == torboxFetching || this == downloading;
+
+  /// Whether the user can restart/reconnect this job.
+  bool get isRestartable => this == downloading || this == torboxFetching;
+
+  /// Whether the job has not finished yet (in progress or paused).
+  bool get isUnfinished => isActive || this == paused;
+
+  static DownloadState? tryParse(String? raw) {
+    for (final v in values) {
+      if (v.wireName == raw) return v;
+    }
+    return null;
+  }
+}
+
 /// Download + unpack jobs for PicoLand links (Yandex Disk, Google
 /// Drive, SberDisk) — same sources as the original app.
 class DownloadJob extends ChangeNotifier {
@@ -24,7 +68,7 @@ class DownloadJob extends ChangeNotifier {
   final String kind;
   final Directory targetDir;
 
-  String state = 'waiting'; // waiting, torbox_fetching, downloading, paused, unpacking, done, failed
+  DownloadState state = DownloadState.waiting;
   double progress = 0;
   int received = 0;
   int total = 0;
@@ -95,7 +139,7 @@ class DownloadJob extends ChangeNotifier {
       ..writeln('url:      $url')
       ..writeln('kind:     $kind')
       ..writeln('source:   $source')
-      ..writeln('state:    $state')
+      ..writeln('state:    ${state.wireName}')
       ..writeln('file:     ${fileName ?? '-'}')
       ..writeln('received: $received / $total bytes')
       ..writeln('torboxId: ${torboxId ?? '-'}');
@@ -170,8 +214,7 @@ class Downloads extends ChangeNotifier {
   bool get isTorBoxUsable {
     final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
     _syncTorBoxKeyState(apiKey: apiKey);
-    final enabled = Settings.instance.get<bool>('torbox_enabled', false);
-    if (apiKey.isEmpty || !enabled) return false;
+    if (apiKey.isEmpty || !Settings.instance.torboxEnabled) return false;
     return !_torbox.isPausedForKey(apiKey);
   }
 
@@ -179,8 +222,9 @@ class Downloads extends ChangeNotifier {
   Future<Set<String>> checkTorBoxCacheFor(Iterable<String> urls) async {
     final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
     _syncTorBoxKeyState(apiKey: apiKey);
-    final enabled = Settings.instance.get<bool>('torbox_enabled', false);
-    if (apiKey.isEmpty || !enabled || _torbox.isPausedForKey(apiKey)) {
+    if (apiKey.isEmpty ||
+        !Settings.instance.torboxEnabled ||
+        _torbox.isPausedForKey(apiKey)) {
       return const {};
     }
     final res = await _torbox.checkCached(urls, apiKey: apiKey);
@@ -258,18 +302,19 @@ class Downloads extends ChangeNotifier {
       final opts = m['installAfter'];
       if (opts is Map) job.installAfter = _optionsFromMap(opts);
 
-      final savedState = m['state'] as String?;
-      if (savedState == 'failed') {
-        job.state = 'failed';
+      final savedState = DownloadState.tryParse(m['state'] as String?);
+      if (savedState == DownloadState.failed) {
+        job.state = DownloadState.failed;
         job.error = m['error'] as String?;
         job._forceOriginal = job.source == 'original';
-      } else if (savedState == 'torbox_fetching' && job.torboxId != null) {
-        job.state = 'torbox_fetching';
+      } else if (savedState == DownloadState.torboxFetching &&
+          job.torboxId != null) {
+        job.state = DownloadState.torboxFetching;
         job.source = 'torbox';
         job.torboxStage = 'fetching';
         toPoll.add(job);
-      } else if (savedState == 'paused') {
-        job.state = 'paused';
+      } else if (savedState == DownloadState.paused) {
+        job.state = DownloadState.paused;
         job._forceOriginal = job.source == 'original' && job.fileName != null;
         final name = job.fileName;
         if (name != null) {
@@ -285,7 +330,7 @@ class Downloads extends ChangeNotifier {
     }
     notifyListeners();
     final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
-    final enabled = Settings.instance.get<bool>('torbox_enabled', false);
+    final enabled = Settings.instance.torboxEnabled;
     for (final job in toPoll) {
       if (apiKey.isNotEmpty && enabled) {
         unawaited(_pollTorBoxFetch(job, apiKey, immediate: true));
@@ -302,14 +347,10 @@ class Downloads extends ChangeNotifier {
     final active = jobs
         .where(
           (j) =>
-              j.state == 'waiting' ||
-              j.state == 'torbox_fetching' ||
-              j.state == 'downloading' ||
-              j.state == 'paused' ||
-              j.state == 'unpacking' ||
+              j.state.isUnfinished ||
               // kept so Retry (resuming the .part) and Remove (deleting it)
               // still work after a restart
-              (j.state == 'failed' && j.fileName != null),
+              (j.state == DownloadState.failed && j.fileName != null),
         )
         .map(
           (j) => {
@@ -322,12 +363,13 @@ class Downloads extends ChangeNotifier {
             'torboxId': j.torboxId,
             if (j.fallbackReason != null) 'fallbackReason': j.fallbackReason,
             'state':
-                j.state == 'torbox_fetching' ||
-                    j.state == 'failed' ||
-                    j.state == 'paused'
-                ? j.state
-                : 'waiting',
-            if (j.state == 'failed' && j.error != null) 'error': j.error,
+                j.state == DownloadState.torboxFetching ||
+                    j.state == DownloadState.failed ||
+                    j.state == DownloadState.paused
+                ? j.state.wireName
+                : DownloadState.waiting.wireName,
+            if (j.state == DownloadState.failed && j.error != null)
+              'error': j.error,
             'installAfter': _optionsToMap(j.installAfter),
           },
         )
@@ -393,12 +435,9 @@ class Downloads extends ChangeNotifier {
 
   /// Start waiting jobs while there is a free slot.
   void _pump() {
-    var slots =
-        _maxConcurrent -
-        jobs
-            .where((j) => j.state == 'downloading' || j.state == 'unpacking')
-            .length;
-    for (final j in jobs.where((j) => j.state == 'waiting').toList().reversed) {
+    var slots = _maxConcurrent - jobs.where((j) => j.state.usesSlot).length;
+    for (final j
+        in jobs.where((j) => j.state == DownloadState.waiting).toList().reversed) {
       if (slots <= 0) break;
       slots--;
       j._running = _run(j);
@@ -481,8 +520,9 @@ class Downloads extends ChangeNotifier {
 
     final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
     _syncTorBoxKeyState(apiKey: apiKey);
-    final enabled = Settings.instance.get<bool>('torbox_enabled', false);
-    if (apiKey.isEmpty || !enabled || _torbox.isPausedForKey(apiKey)) {
+    if (apiKey.isEmpty ||
+        !Settings.instance.torboxEnabled ||
+        _torbox.isPausedForKey(apiKey)) {
       return null;
     }
 
@@ -538,7 +578,7 @@ class Downloads extends ChangeNotifier {
         _applyTorBoxFetchStatus(job, status);
         _logTorBoxState(job, webId, status);
         job.source = 'torbox';
-        job.state = 'torbox_fetching';
+        job.state = DownloadState.torboxFetching;
         job.fallbackReason = null;
         job._notify();
         notifyListeners();
@@ -638,7 +678,7 @@ class Downloads extends ChangeNotifier {
     _clearTorBoxFetchFields(job);
     job._forceOriginal = true;
     job.source = 'original';
-    job.state = 'waiting';
+    job.state = DownloadState.waiting;
     job._notify();
     notifyListeners();
     _persist();
@@ -652,14 +692,14 @@ class Downloads extends ChangeNotifier {
   }) async {
     final gen = ++job._torboxPollGen;
     var first = true;
-    while (job.state == 'torbox_fetching' &&
+    while (job.state == DownloadState.torboxFetching &&
         job._torboxPollGen == gen &&
         !job.cancelToken.isCancelled) {
       if (!first || !immediate) {
         await Future<void>.delayed(_torboxPollInterval);
       }
       first = false;
-      if (job.state != 'torbox_fetching' ||
+      if (job.state != DownloadState.torboxFetching ||
           job._torboxPollGen != gen ||
           job.cancelToken.isCancelled) {
         return;
@@ -674,7 +714,7 @@ class Downloads extends ChangeNotifier {
         apiKey: apiKey,
         bypassCache: true,
       );
-      if (job.state != 'torbox_fetching' ||
+      if (job.state != DownloadState.torboxFetching ||
           job._torboxPollGen != gen ||
           job.cancelToken.isCancelled) {
         return;
@@ -699,7 +739,7 @@ class Downloads extends ChangeNotifier {
         job.torboxSpeed = 0;
         job.torboxEta = 0;
         job.source = 'torbox';
-        job.state = 'waiting';
+        job.state = DownloadState.waiting;
         job._notify();
         notifyListeners();
         _persist();
@@ -841,7 +881,7 @@ class Downloads extends ChangeNotifier {
   }
 
   Future<void> _run(DownloadJob job) async {
-    job.state = 'downloading';
+    job.state = DownloadState.downloading;
     job._notify();
     try {
       final tb = await _tryTorBox(job);
@@ -892,7 +932,7 @@ class Downloads extends ChangeNotifier {
         // pause/restart sets the next state itself
         job.speed = 0;
       } else {
-        job.state = 'failed';
+        job.state = DownloadState.failed;
         final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
         job.error = TorBoxClient.redact('$e', apiKey: apiKey);
         if (job.cancelToken.isCancelled) {
@@ -1016,7 +1056,7 @@ class Downloads extends ChangeNotifier {
   Future<void> _finish(DownloadJob job, String path) async {
     job.outPath = path;
     job.progress = 1;
-    job.state = 'done';
+    job.state = DownloadState.done;
     dlog('download done: ${job.title} -> ${job.outPath}');
     final opts = job.installAfter;
     if (opts != null) {
@@ -1078,7 +1118,7 @@ class Downloads extends ChangeNotifier {
   /// Switch a job currently in TorBox fetch to the original link, deleting
   /// its TorBox entry so abandoned fetches do not pile up.
   Future<void> switchToOriginal(DownloadJob job) async {
-    if (job.state != 'torbox_fetching') return;
+    if (job.state != DownloadState.torboxFetching) return;
     job._torboxPollGen++;
     final webId = job.torboxId;
     job.torboxId = null;
@@ -1087,7 +1127,7 @@ class Downloads extends ChangeNotifier {
     _clearTorBoxFetchFields(job);
     job._forceOriginal = true;
     job.source = 'original';
-    job.state = 'waiting';
+    job.state = DownloadState.waiting;
     job._notify();
     notifyListeners();
     _persist();
@@ -1109,7 +1149,7 @@ class Downloads extends ChangeNotifier {
     job._torboxFileId = null;
     job._torboxFileName = null;
     _clearTorBoxFetchFields(job);
-    job.state = 'failed';
+    job.state = DownloadState.failed;
     job.error = 'cancelled';
     job._notify();
     notifyListeners();
@@ -1126,7 +1166,7 @@ class Downloads extends ChangeNotifier {
   /// Retry a failed download, trying TorBox first again and reusing any
   /// persisted TorBox download id.
   void retry(DownloadJob job) {
-    if (job.state != 'failed') return;
+    if (job.state != DownloadState.failed) return;
     job._torboxPollGen++;
     job.cancelToken = CancelToken();
     job._forceOriginal = false;
@@ -1139,7 +1179,7 @@ class Downloads extends ChangeNotifier {
     job.progress = 0;
     job.received = 0;
     job.total = 0;
-    job.state = 'waiting';
+    job.state = DownloadState.waiting;
     job._notify();
     notifyListeners();
     _persist();
@@ -1150,12 +1190,12 @@ class Downloads extends ChangeNotifier {
   /// and queue it again, resuming from the .part file. For a transfer stuck
   /// on a dead network; a failed job is simply retried.
   Future<void> restart(DownloadJob job) async {
-    if (job.state == 'failed') return retry(job);
-    if (job.state != 'downloading' && job.state != 'torbox_fetching') return;
+    if (job.state == DownloadState.failed) return retry(job);
+    if (!job.state.isRestartable) return;
     dlog('download restarted by user: ${job.title}');
     job._torboxPollGen++;
     await _stop(job, 'restarted');
-    job.state = 'failed';
+    job.state = DownloadState.failed;
     retry(job);
   }
 
@@ -1173,22 +1213,24 @@ class Downloads extends ChangeNotifier {
   }
 
   /// Pause a queued, fetching or downloading job. The .part file and any
-  /// TorBox download are kept, so [resume] picks up where it stopped.
+  /// TorBox entry are kept, so [resume] picks up where it stopped.
   Future<void> pause(DownloadJob job) async {
-    const pausable = {'waiting', 'torbox_fetching', 'downloading'};
-    if (!pausable.contains(job.state)) return;
-    final wasDownloading = job.state == 'downloading';
+    if (!job.state.isPausable) return;
+    final wasDownloading = job.state == DownloadState.downloading;
     job._torboxPollGen++;
     // set first, so the run (and _pump) see it as paused at once
-    job.state = 'paused';
+    job.state = DownloadState.paused;
     job.reconnecting = false;
     job.speed = 0;
     job._notify();
     notifyListeners();
     if (wasDownloading) await _stop(job, 'paused');
     // it may have finished in the meantime
-    if (job.state == 'done' || job.state == 'unpacking') return;
-    job.state = 'paused';
+    if (job.state == DownloadState.done ||
+        job.state == DownloadState.unpacking) {
+      return;
+    }
+    job.state = DownloadState.paused;
     job.speed = 0;
     dlog('download paused at ${job.received} bytes: ${job.title}');
     job._notify();
@@ -1199,11 +1241,11 @@ class Downloads extends ChangeNotifier {
 
   /// Queue a paused job again; it resumes from its .part file.
   void resume(DownloadJob job) {
-    if (job.state != 'paused') return;
+    if (job.state != DownloadState.paused) return;
     dlog('download resumed: ${job.title}');
     job.cancelToken = CancelToken();
     job.error = null;
-    job.state = 'waiting';
+    job.state = DownloadState.waiting;
     job._notify();
     notifyListeners();
     _persist();
@@ -1216,14 +1258,7 @@ class Downloads extends ChangeNotifier {
   /// download is given up, so the partial bytes go too. A finished file is
   /// never touched. An active job is cancelled first.
   Future<void> remove(DownloadJob job) async {
-    const active = {
-      'waiting',
-      'torbox_fetching',
-      'downloading',
-      'paused',
-      'unpacking',
-    };
-    if (active.contains(job.state)) await cancel(job);
+    if (job.state.isUnfinished) await cancel(job);
     jobs.remove(job);
     notifyListeners();
     _persist();

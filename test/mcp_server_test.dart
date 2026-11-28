@@ -137,7 +137,7 @@ void main() {
       'direct',
       Directory.systemTemp,
     )
-      ..state = 'downloading'
+      ..state = DownloadState.downloading
       ..source = 'original'
       ..progress = 0.5;
 
@@ -148,7 +148,7 @@ void main() {
       'gdrive',
       Directory.systemTemp,
     )
-      ..state = 'torbox_fetching'
+      ..state = DownloadState.torboxFetching
       ..source = 'torbox'
       ..torboxStage = 'stalled'
       ..torboxProgress = 0.35

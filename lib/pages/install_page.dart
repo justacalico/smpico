@@ -9,6 +9,7 @@ import '../core/installer.dart';
 import '../i18n.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/download_widgets.dart';
 import '../widgets/install_options.dart';
 import '../widgets/torbox_widgets.dart';
 
@@ -488,194 +489,103 @@ class _JobCardState extends State<_JobCard> {
   }
 }
 
-class _DownloadCard extends StatefulWidget {
+class _DownloadCard extends StatelessWidget {
   final DownloadJob job;
   const _DownloadCard(this.job);
 
   @override
-  State<_DownloadCard> createState() => _DownloadCardState();
-}
-
-class _DownloadCardState extends State<_DownloadCard> {
-  @override
-  void initState() {
-    super.initState();
-    widget.job.addListener(_r);
-  }
-
-  @override
-  void didUpdateWidget(_DownloadCard old) {
-    super.didUpdateWidget(old);
-    if (old.job != widget.job) {
-      old.job.removeListener(_r);
-      widget.job.addListener(_r);
-    }
-  }
-
-  void _r() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  void dispose() {
-    widget.job.removeListener(_r);
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final j = widget.job;
-    final isTorBoxFetching = j.state == 'torbox_fetching';
-    final active =
-        j.state == 'waiting' ||
-        isTorBoxFetching ||
-        j.state == 'downloading' ||
-        j.state == 'unpacking';
-    final stateText = switch (j.state) {
-      'torbox_fetching' =>
-        j.torboxStage == 'stalled' ? t.torboxStalled : t.torboxFetching,
-      'downloading' => t.downloading,
-      'paused' => t.downloadPaused,
-      'unpacking' => t.unpacking,
-      'done' => t.successful,
-      'failed' => t.error,
-      _ => t.waiting,
-    };
-    final stateColor = switch (j.state) {
-      'done' => EZColors.ok,
-      'failed' => EZColors.bad,
-      'waiting' || 'paused' => EZColors.textDim,
-      'torbox_fetching' =>
-        j.torboxStage == 'stalled' ? EZColors.warn : EZColors.accent,
-      _ => EZColors.warn,
-    };
-    final subtitle =
-        j.error ??
-        (isTorBoxFetching
-            ? torboxFetchSubtitle(j)
-            : j.state == 'downloading' || j.state == 'paused'
-            ? transferSubtitle(j)
-            : (j.outPath ?? j.url));
-    final progressValue = isTorBoxFetching
-        ? (j.torboxProgress > 0 ? j.torboxProgress : null)
-        : (j.progress > 0 ? j.progress : null);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: cardDecoration(),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.cloud_download,
-                  size: 18,
-                  color: EZColors.textDim,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+    return ListenableBuilder(
+      listenable: job,
+      builder: (context, _) {
+        final j = job;
+        final isTorBoxFetching = j.state == DownloadState.torboxFetching;
+        return Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          decoration: cardDecoration(),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.cloud_download,
+                      size: 18,
+                      color: EZColors.textDim,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Flexible(
-                            child: Text(
-                              j.title,
-                              style: EZText.title,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  j.title,
+                                  style: EZText.title,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              DownloadSourceBadge(
+                                source: j.source,
+                                fontSize: 10,
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 6),
-                          DownloadSourceBadge(source: j.source, fontSize: 10),
+                          const SizedBox(height: 2),
+                          Text(
+                            downloadSubtitle(j),
+                            style: EZText.hint.copyWith(
+                              color: j.state == DownloadState.failed
+                                  ? EZColors.bad
+                                  : null,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (j.fallbackReason != null &&
+                              j.fallbackReason!.isNotEmpty)
+                            TorBoxFallbackNote(
+                              reason: j.fallbackReason!,
+                              fontSize: 11,
+                            ),
                         ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        style: EZText.hint.copyWith(
-                          color: j.state == 'failed' ? EZColors.bad : null,
-                        ),
-                        overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      downloadStateText(j),
+                      style: TextStyle(
+                        color: downloadStateColor(j, activeColor: EZColors.warn),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
                       ),
-                      if (j.fallbackReason != null &&
-                          j.fallbackReason!.isNotEmpty)
-                        TorBoxFallbackNote(reason: j.fallbackReason!, fontSize: 11),
-                    ],
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(width: 8),
+                    DownloadJobActions(j, iconSize: 26),
+                  ],
+                ),
+              ),
+              if (isTorBoxFetching)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: EZButton(
+                      t.torboxDownloadOriginalInstead,
+                      height: 26,
+                      onPressed: () => Downloads.instance.switchToOriginal(j),
+                    ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Text(
-                  stateText,
-                  style: TextStyle(
-                    color: stateColor,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(width: 8),
-                if (j.state == 'failed') ...[
-                  CopyDownloadLogButton(j, size: 26),
-                  const SizedBox(width: 4),
-                  EZIconButton(
-                    Icons.refresh,
-                    tooltip: t.retry,
-                    size: 26,
-                    onPressed: () => Downloads.instance.retry(j),
-                  ),
-                  const SizedBox(width: 4),
-                ],
-                if (j.state == 'downloading' || j.state == 'torbox_fetching') ...[
-                  EZIconButton(
-                    Icons.refresh,
-                    tooltip: t.restartDownload,
-                    size: 26,
-                    onPressed: () => Downloads.instance.restart(j),
-                  ),
-                  const SizedBox(width: 4),
-                ],
-                if (PauseResumeButton.showsFor(j)) ...[
-                  PauseResumeButton(j, size: 26),
-                  const SizedBox(width: 4),
-                ],
-                EZIconButton(
-                  Icons.close,
-                  tooltip: t.remove,
-                  size: 26,
-                  onPressed: () => confirmRemoveDownload(context, j),
-                ),
-              ],
-            ),
+              if (j.state.isUnfinished) DownloadProgressBar(j),
+            ],
           ),
-          if (isTorBoxFetching)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: EZButton(
-                  t.torboxDownloadOriginalInstead,
-                  height: 26,
-                  onPressed: () => Downloads.instance.switchToOriginal(j),
-                ),
-              ),
-            ),
-          if (active || j.state == 'paused')
-            LinearProgressIndicator(
-              value: j.state == 'paused' ? (progressValue ?? 0) : progressValue,
-              minHeight: 3,
-              backgroundColor: const Color(0xFF2C2C2C),
-              valueColor: AlwaysStoppedAnimation(
-                j.state == 'paused'
-                    ? EZColors.textDim
-                    : isTorBoxFetching && j.torboxStage == 'stalled'
-                    ? EZColors.warn
-                    : EZColors.accent,
-              ),
-            ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

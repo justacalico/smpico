@@ -43,4 +43,10 @@ class Settings extends ChangeNotifier {
   Future<void> remove(String key) => _p.remove(key);
 
   Future<void> resetAll() => _p.clear();
+
+  /// Default value for `torbox_enabled` (off while TorBox is experimental).
+  static const bool torboxEnabledDefault = false;
+
+  /// Whether TorBox is enabled as a download source in preferences.
+  bool get torboxEnabled => get<bool>('torbox_enabled', torboxEnabledDefault);
 }

@@ -135,7 +135,7 @@ class _SettingsPageState extends State<SettingsPage> {
             t.torboxEnabled,
             t.torboxEnabledHint,
             'torbox_enabled',
-            false,
+            Settings.torboxEnabledDefault,
             warning: t.torboxExperimentalNote,
           ),
           _row(

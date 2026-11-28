@@ -158,3 +158,14 @@ String fmtBytes(int bytes) {
   return '${v.toStringAsFixed(v >= 100 ? 0 : 1)} ${units[u]}';
 }
 
+/// Format an ETA in seconds as a compact human-readable duration.
+String formatEta(int seconds) {
+  if (seconds < 60) return '${seconds}s';
+  final mins = seconds ~/ 60;
+  final secs = seconds % 60;
+  if (mins < 60) return secs > 0 ? '${mins}m ${secs}s' : '${mins}m';
+  final hours = mins ~/ 60;
+  final remMins = mins % 60;
+  return remMins > 0 ? '${hours}h ${remMins}m' : '${hours}h';
+}
+
