@@ -10,6 +10,7 @@ import '../i18n.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/install_options.dart';
+import '../widgets/torbox_widgets.dart';
 
 class InstallPage extends StatefulWidget {
   const InstallPage({super.key});
@@ -70,6 +71,7 @@ class _InstallPageState extends State<InstallPage> {
     final dlJobs = Downloads.instance.jobs
         .where((j) => j.chained == null)
         .toList();
+    final keyNotice = Downloads.instance.torboxKeyNotice;
     return Container(
       color: EZColors.page,
       padding: const EdgeInsets.all(12),
@@ -206,50 +208,61 @@ class _InstallPageState extends State<InstallPage> {
                 ),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: dlJobs.isEmpty && jobs.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 56,
-                            height: 56,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF26301A),
-                              borderRadius: BorderRadius.circular(22),
-                            ),
-                            child: Icon(
-                              Icons.download,
-                              color: EZColors.accent,
-                              size: 26,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            connected
-                                ? t.dropAnAPKArchiveOrFolderHere
-                                : t.connectAHeadsetToInstall,
-                            style: const TextStyle(
-                              color: EZColors.textBright,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            t.dropFilesAnywhereOnThisPage,
-                            style: EZText.hint,
-                          ),
-                        ],
-                      ),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.all(10),
-                      itemCount: dlJobs.length + jobs.length,
-                      itemBuilder: (_, i) => i < dlJobs.length
-                          ? _DownloadCard(dlJobs[i])
-                          : _JobCard(jobs[i - dlJobs.length]),
+              child: Column(
+                children: [
+                  if (keyNotice != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+                      child: TorBoxKeyNoticeBanner(notice: keyNotice),
                     ),
+                  Expanded(
+                    child: dlJobs.isEmpty && jobs.isEmpty
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 56,
+                                  height: 56,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF26301A),
+                                    borderRadius: BorderRadius.circular(22),
+                                  ),
+                                  child: Icon(
+                                    Icons.download,
+                                    color: EZColors.accent,
+                                    size: 26,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  connected
+                                      ? t.dropAnAPKArchiveOrFolderHere
+                                      : t.connectAHeadsetToInstall,
+                                  style: const TextStyle(
+                                    color: EZColors.textBright,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  t.dropFilesAnywhereOnThisPage,
+                                  style: EZText.hint,
+                                ),
+                              ],
+                            ),
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.all(10),
+                            itemCount: dlJobs.length + jobs.length,
+                            itemBuilder: (_, i) => i < dlJobs.length
+                                ? _DownloadCard(dlJobs[i])
+                                : _JobCard(jobs[i - dlJobs.length]),
+                          ),
+                  ),
+                ],
+              ),
             ),
           );
           if (narrow) {
@@ -538,7 +551,7 @@ class _DownloadCardState extends State<_DownloadCard> {
     final subtitle =
         j.error ??
         (isTorBoxFetching
-            ? _torboxFetchSubtitle(j)
+            ? torboxFetchSubtitle(j)
             : j.state == 'downloading'
             ? '${fmtBytes(j.received)} / ${j.total > 0 ? fmtBytes(j.total) : '?'}'
             : (j.outPath ?? j.url));
@@ -574,35 +587,7 @@ class _DownloadCardState extends State<_DownloadCard> {
                             ),
                           ),
                           const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 1,
-                            ),
-                            decoration: BoxDecoration(
-                              color: j.source == 'torbox'
-                                  ? EZColors.accent.withValues(alpha: 0.18)
-                                  : const Color(0xFF333333),
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(
-                                color: j.source == 'torbox'
-                                    ? EZColors.accent.withValues(alpha: 0.5)
-                                    : const Color(0xFF444444),
-                              ),
-                            ),
-                            child: Text(
-                              j.source == 'torbox'
-                                  ? t.torboxSourceTorBox
-                                  : t.torboxSourceOriginal,
-                              style: TextStyle(
-                                color: j.source == 'torbox'
-                                    ? EZColors.accent
-                                    : EZColors.textDim,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
+                          DownloadSourceBadge(source: j.source, fontSize: 10),
                         ],
                       ),
                       const SizedBox(height: 2),
@@ -690,25 +675,4 @@ class _DownloadCardState extends State<_DownloadCard> {
       ),
     );
   }
-}
-
-String _torboxFetchSubtitle(DownloadJob j) {
-  final parts = <String>['${(j.torboxProgress * 100).round()}%'];
-  if (j.torboxSpeed > 0) {
-    parts.add('${fmtBytes(j.torboxSpeed)}/s');
-  }
-  if (j.torboxEta > 0) {
-    parts.add(t.torboxEta(arg1: _fmtEta(j.torboxEta)));
-  }
-  return parts.join(' · ');
-}
-
-String _fmtEta(int seconds) {
-  if (seconds < 60) return '${seconds}s';
-  final mins = seconds ~/ 60;
-  final secs = seconds % 60;
-  if (mins < 60) return secs > 0 ? '${mins}m ${secs}s' : '${mins}m';
-  final hours = mins ~/ 60;
-  final remMins = mins % 60;
-  return remMins > 0 ? '${hours}h ${remMins}m' : '${hours}h';
 }

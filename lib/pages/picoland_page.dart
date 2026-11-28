@@ -575,22 +575,37 @@ class _GameDetails extends StatefulWidget {
 
 class _GameDetailsState extends State<_GameDetails> {
   Set<String> _cachedUrls = const {};
+  bool _torboxConfigured = false;
+
+  bool _isTorBoxConfigured() {
+    final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
+    final enabled = Settings.instance.get<bool>('torbox_enabled', true);
+    return apiKey.isNotEmpty && enabled;
+  }
 
   @override
   void initState() {
     super.initState();
+    _torboxConfigured = _isTorBoxConfigured();
     _syncSessionCacheAndCheck();
   }
 
   @override
   void didUpdateWidget(covariant _GameDetails oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.game.id != widget.game.id) {
+    final configured = _isTorBoxConfigured();
+    if (oldWidget.game.id != widget.game.id ||
+        configured != _torboxConfigured) {
+      _torboxConfigured = configured;
       _syncSessionCacheAndCheck();
     }
   }
 
   void _syncSessionCacheAndCheck() {
+    if (!_isTorBoxConfigured()) {
+      _cachedUrls = const {};
+      return;
+    }
     final torbox = Downloads.instance.torbox;
     _cachedUrls = {
       for (final l in widget.game.links)
@@ -600,24 +615,17 @@ class _GameDetailsState extends State<_GameDetails> {
   }
 
   Future<void> _checkTorBoxCache(Game g) async {
-    final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
-    final enabled = Settings.instance.get<bool>('torbox_enabled', true);
-    if (apiKey.isEmpty || !enabled || Downloads.instance.torboxKeyNotice != null) {
-      return;
-    }
+    if (!Downloads.instance.isTorBoxUsable) return;
     final urls = [
       for (final l in g.links)
         if (!l.isFolder && l.url.isNotEmpty) l.url,
     ];
     if (urls.isEmpty) return;
 
-    final res = await Downloads.instance.torbox.checkCached(
-      urls,
-      apiKey: apiKey,
-    );
-    if (!mounted || widget.game.id != g.id) return;
-    if (res.isOk && res.data != null) {
-      final merged = {..._cachedUrls, ...res.data!};
+    final found = await Downloads.instance.checkTorBoxCacheFor(urls);
+    if (!mounted || widget.game.id != g.id || !_isTorBoxConfigured()) return;
+    if (found.isNotEmpty) {
+      final merged = {..._cachedUrls, ...found};
       if (merged.length != _cachedUrls.length) {
         setState(() => _cachedUrls = merged);
       }

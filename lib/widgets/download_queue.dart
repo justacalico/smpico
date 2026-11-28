@@ -5,6 +5,7 @@ import '../core/downloads.dart';
 import '../i18n.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'torbox_widgets.dart';
 
 /// Sidebar button that opens the download queue flyout beside it.
 class DownloadQueueButton extends StatefulWidget {
@@ -267,7 +268,7 @@ class _QueueFlyout extends StatelessWidget {
                 if (keyNotice != null)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                    child: _TorBoxKeyNoticeBanner(notice: keyNotice),
+                    child: TorBoxKeyNoticeBanner(notice: keyNotice),
                   ),
                 if (jobs.isEmpty)
                   Padding(
@@ -352,7 +353,7 @@ class _QueueJobRowState extends State<_QueueJobRow> {
     final subtitle =
         j.error ??
         (isTorBoxFetching
-            ? _torboxFetchSubtitle(j)
+            ? torboxFetchSubtitle(j)
             : j.state == 'downloading'
             ? '${fmtBytes(j.received)} / ${j.total > 0 ? fmtBytes(j.total) : '?'}'
             : (j.outPath ?? j.url));
@@ -393,7 +394,7 @@ class _QueueJobRowState extends State<_QueueJobRow> {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        _DownloadSourceBadge(source: j.source),
+                        DownloadSourceBadge(source: j.source),
                       ],
                     ),
                     Text(
@@ -479,99 +480,6 @@ class _QueueJobRowState extends State<_QueueJobRow> {
               ),
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-String _torboxFetchSubtitle(DownloadJob j) {
-  final parts = <String>['${(j.torboxProgress * 100).round()}%'];
-  if (j.torboxSpeed > 0) {
-    parts.add('${fmtBytes(j.torboxSpeed)}/s');
-  }
-  if (j.torboxEta > 0) {
-    parts.add(t.torboxEta(arg1: _fmtEta(j.torboxEta)));
-  }
-  return parts.join(' · ');
-}
-
-String _fmtEta(int seconds) {
-  if (seconds < 60) return '${seconds}s';
-  final mins = seconds ~/ 60;
-  final secs = seconds % 60;
-  if (mins < 60) return secs > 0 ? '${mins}m ${secs}s' : '${mins}m';
-  final hours = mins ~/ 60;
-  final remMins = mins % 60;
-  return remMins > 0 ? '${hours}h ${remMins}m' : '${hours}h';
-}
-
-class _DownloadSourceBadge extends StatelessWidget {
-  final String source;
-  const _DownloadSourceBadge({required this.source});
-
-  @override
-  Widget build(BuildContext context) {
-    final isTorBox = source == 'torbox';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-      decoration: BoxDecoration(
-        color: isTorBox
-            ? EZColors.accent.withValues(alpha: 0.18)
-            : const Color(0xFF333333),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(
-          color: isTorBox
-              ? EZColors.accent.withValues(alpha: 0.5)
-              : const Color(0xFF444444),
-        ),
-      ),
-      child: Text(
-        isTorBox ? t.torboxSourceTorBox : t.torboxSourceOriginal,
-        style: TextStyle(
-          color: isTorBox ? EZColors.accent : EZColors.textDim,
-          fontSize: 9,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-}
-
-class _TorBoxKeyNoticeBanner extends StatelessWidget {
-  final String notice;
-  const _TorBoxKeyNoticeBanner({required this.notice});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: EZColors.banner,
-        border: Border.all(color: EZColors.bannerBorder),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.warning_amber_rounded, size: 16, color: EZColors.warn),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              t.torboxKeyPausedNotice(arg1: notice),
-              style: const TextStyle(
-                color: EZColors.warn,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          EZIconButton(
-            Icons.close,
-            size: 20,
-            onPressed: Downloads.instance.dismissTorBoxKeyNotice,
-          ),
         ],
       ),
     );
