@@ -46,15 +46,23 @@ class DownloadJob extends ChangeNotifier {
 }
 
 class Downloads extends ChangeNotifier {
-  Downloads._();
-  static final Downloads instance = Downloads._();
+  Downloads({this._downloadsDir, Dio? dio})
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 20),
+              receiveTimeout: const Duration(minutes: 5),
+            ),
+          );
 
-  final Dio _dio = Dio(
-    BaseOptions(
-      connectTimeout: const Duration(seconds: 20),
-      receiveTimeout: const Duration(minutes: 5),
-    ),
-  );
+  static final Downloads instance = Downloads();
+
+  final Directory? _downloadsDir;
+  final Dio _dio;
+
+  Future<Directory> _resolveDir() async =>
+      _downloadsDir ?? await AppPaths.downloads();
 
   final List<DownloadJob> jobs = [];
 
@@ -66,7 +74,7 @@ class Downloads extends ChangeNotifier {
   Future<void> init() async {
     if (_restored) return;
     _restored = true;
-    final dir = await AppPaths.downloads();
+    final dir = await _resolveDir();
     await dir.create(recursive: true);
     final meta = _metaFile = File(p.join(dir.path, 'downloads.json'));
     if (!await meta.exists()) return;
@@ -151,7 +159,7 @@ class Downloads extends ChangeNotifier {
     required String kind,
     Object? installAfter,
   }) async {
-    final dir = await AppPaths.downloads();
+    final dir = await _resolveDir();
     await dir.create(recursive: true);
     _metaFile ??= File(p.join(dir.path, 'downloads.json'));
     final job = DownloadJob(
