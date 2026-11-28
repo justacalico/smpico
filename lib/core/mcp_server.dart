@@ -44,8 +44,7 @@ class McpServer extends ChangeNotifier {
     }
   }
 
-  Future<void> setEnabled(bool enabled) =>
-      enabled ? start() : stop();
+  Future<void> setEnabled(bool enabled) => enabled ? start() : stop();
 
   Future<void> start() async {
     if (_http != null) return;
@@ -93,6 +92,17 @@ class McpServer extends ChangeNotifier {
       await req.response.close();
       return;
     }
+    if (!_trustedOrigin(req)) {
+      // a web page in the user's browser can reach loopback too: refuse
+      // foreign Origins and rebinding Hosts (MCP spec, transport security)
+      dlog(
+        'mcp: rejected request (host=${req.headers.host}, '
+        'origin=${req.headers.value('origin')})',
+      );
+      req.response.statusCode = 403;
+      await req.response.close();
+      return;
+    }
     if (req.method == 'GET') {
       // clients may open the SSE stream for server-initiated traffic;
       // we never send any, so just keep it open
@@ -107,6 +117,13 @@ class McpServer extends ChangeNotifier {
     }
     if (req.method != 'POST') {
       req.response.statusCode = 405;
+      await req.response.close();
+      return;
+    }
+    // browsers can send text/plain cross-site without a preflight;
+    // real MCP clients always send JSON
+    if (req.headers.contentType?.mimeType != 'application/json') {
+      req.response.statusCode = 415;
       await req.response.close();
       return;
     }
@@ -141,6 +158,15 @@ class McpServer extends ChangeNotifier {
     );
   }
 
+  bool _trustedOrigin(HttpRequest req) {
+    final local = {'127.0.0.1:$port', 'localhost:$port'};
+    final host = req.headers.value('host')?.toLowerCase();
+    if (host == null || !local.contains(host)) return false;
+    final origin = req.headers.value('origin');
+    if (origin == null) return true; // non-browser client
+    return local.any((h) => origin.toLowerCase() == 'http://$h');
+  }
+
   Future<void> _sendJson(
     HttpRequest req,
     Object? payload, {
@@ -170,7 +196,9 @@ class McpServer extends ChangeNotifier {
         case 'initialize':
           _sessionId = _newSessionId();
           markSession(true);
-          dlog('mcp: client initialized (${params is Map ? params['clientInfo'] : '?'})');
+          dlog(
+            'mcp: client initialized (${params is Map ? params['clientInfo'] : '?'})',
+          );
           return _ok(id, {
             'protocolVersion': _protocol,
             'capabilities': {
@@ -209,8 +237,11 @@ class McpServer extends ChangeNotifier {
       '${identityHashCode(this).toRadixString(16)}-'
       '${DateTime.now().millisecondsSinceEpoch.toRadixString(16)}';
 
-  Map<String, dynamic> _ok(Object? id, Object? result) =>
-      {'jsonrpc': '2.0', 'id': id, 'result': result};
+  Map<String, dynamic> _ok(Object? id, Object? result) => {
+    'jsonrpc': '2.0',
+    'id': id,
+    'result': result,
+  };
 
   Map<String, dynamic> _err(Object? id, int code, String message) => {
     'jsonrpc': '2.0',
@@ -220,7 +251,10 @@ class McpServer extends ChangeNotifier {
 
   Map<String, dynamic> _toolResult(Object? data, {bool isError = false}) => {
     'content': [
-      {'type': 'text', 'text': const JsonEncoder.withIndent('  ').convert(data)},
+      {
+        'type': 'text',
+        'text': const JsonEncoder.withIndent('  ').convert(data),
+      },
     ],
     'isError': isError,
   };
@@ -232,18 +266,32 @@ class McpServer extends ChangeNotifier {
       'device_status',
       'Connected PICO headset: model, serial, battery, storage, firmware.',
     ),
-    _tool('apps_list', 'Installed packages on the headset.', props: {
-      'refresh': {
-        'type': 'boolean',
-        'description': 'Force a refresh from the device first',
+    _tool(
+      'apps_list',
+      'Installed packages on the headset.',
+      props: {
+        'refresh': {
+          'type': 'boolean',
+          'description': 'Force a refresh from the device first',
+        },
       },
-    }),
-    _tool('app_launch', 'Launch an app on the headset.', props: {
-      'package': {'type': 'string', 'description': 'Package name'},
-    }, required: ['package']),
-    _tool('app_uninstall', 'Uninstall an app from the headset.', props: {
-      'package': {'type': 'string', 'description': 'Package name'},
-    }, required: ['package']),
+    ),
+    _tool(
+      'app_launch',
+      'Launch an app on the headset.',
+      props: {
+        'package': {'type': 'string', 'description': 'Package name'},
+      },
+      required: ['package'],
+    ),
+    _tool(
+      'app_uninstall',
+      'Uninstall an app from the headset.',
+      props: {
+        'package': {'type': 'string', 'description': 'Package name'},
+      },
+      required: ['package'],
+    ),
     _tool(
       'app_grant_permissions',
       'Grant all runtime permissions to an installed app.',
@@ -256,7 +304,10 @@ class McpServer extends ChangeNotifier {
       'catalog_search',
       'Search the PicoLand game catalog.',
       props: {
-        'query': {'type': 'string', 'description': 'Title search, empty for all'},
+        'query': {
+          'type': 'string',
+          'description': 'Title search, empty for all',
+        },
         'genre': {'type': 'string', 'description': 'Genre filter'},
         'limit': {'type': 'integer', 'description': 'Max results, default 20'},
       },
@@ -436,13 +487,9 @@ class McpServer extends ChangeNotifier {
           ],
         };
       case 'app_launch':
-        return {
-          'result': await Packages.instance.launch('${a['package']}'),
-        };
+        return {'result': await Packages.instance.launch('${a['package']}')};
       case 'app_uninstall':
-        return {
-          'result': await Packages.instance.uninstall('${a['package']}'),
-        };
+        return {'result': await Packages.instance.uninstall('${a['package']}')};
       case 'app_grant_permissions':
         final pkg = '${a['package']}';
         await Packages.instance.grantAll(pkg);
@@ -513,9 +560,7 @@ class McpServer extends ChangeNotifier {
         };
       case 'download_cancel':
         final id = '${a['id']}';
-        final j = Downloads.instance.jobs
-            .where((j) => j.id == id)
-            .firstOrNull;
+        final j = Downloads.instance.jobs.where((j) => j.id == id).firstOrNull;
         if (j == null) throw StateError('no such download: $id');
         Downloads.instance.cancel(j);
         return {'cancelled': j.title};
@@ -581,22 +626,15 @@ class McpServer extends ChangeNotifier {
           p.posix.dirname(path),
           showHidden: true,
         );
-        final entry = stat
-            .where((e) => e.path == path)
-            .firstOrNull;
-        await Transfers.instance.download(
-          [
-            entry ??
-                RemoteEntry(p.posix.basename(path), path, false, 0, ''),
-          ],
-          target,
-        );
+        final entry = stat.where((e) => e.path == path).firstOrNull;
+        await Transfers.instance.download([
+          entry ?? RemoteEntry(p.posix.basename(path), path, false, 0, ''),
+        ], target);
         return {'pulling': path, 'into': target.path};
       case 'files_push':
-        await Transfers.instance.upload(
-          ['${a['localPath']}'],
-          '${a['remoteDir'] ?? '/sdcard'}',
-        );
+        await Transfers.instance.upload([
+          '${a['localPath']}',
+        ], '${a['remoteDir'] ?? '/sdcard'}');
         return {'pushed': a['localPath']};
       case 'adb_shell':
         return {'output': await Adb.instance.shell('${a['command']}')};

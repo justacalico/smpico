@@ -64,13 +64,8 @@ void main() {
   });
 
   test('tools/list exposes the tool set', () async {
-    final res = await post({
-      'jsonrpc': '2.0',
-      'id': 2,
-      'method': 'tools/list',
-    });
-    final body =
-        jsonDecode(await res.transform(utf8.decoder).join()) as Map;
+    final res = await post({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'});
+    final body = jsonDecode(await res.transform(utf8.decoder).join()) as Map;
     final tools = body['result']['tools'] as List;
     final names = tools.map((t) => t['name']).toSet();
     for (final n in [
@@ -89,14 +84,47 @@ void main() {
       'jsonrpc': '2.0',
       'id': 3,
       'method': 'tools/call',
-      'params': {
-        'name': 'no_such_tool',
-        'arguments': {},
-      },
+      'params': {'name': 'no_such_tool', 'arguments': {}},
     });
-    final body =
-        jsonDecode(await res.transform(utf8.decoder).join()) as Map;
+    final body = jsonDecode(await res.transform(utf8.decoder).join()) as Map;
     expect(body['result']['isError'], true);
     expect(body['result']['content'][0]['type'], 'text');
+  });
+
+  Future<int> raw({
+    Map<String, String> headers = const {},
+    ContentType? type,
+  }) async {
+    final req = await http.postUrl(Uri.parse(base));
+    req.headers.contentType = type ?? ContentType.json;
+    headers.forEach(req.headers.set);
+    req.write(jsonEncode({'jsonrpc': '2.0', 'id': 9, 'method': 'ping'}));
+    final res = await req.close();
+    await res.drain<void>();
+    return res.statusCode;
+  }
+
+  test('same-origin browser requests are allowed', () async {
+    expect(
+      await raw(
+        headers: {'origin': 'http://127.0.0.1:${McpServer.instance.port}'},
+      ),
+      200,
+    );
+  });
+
+  test('foreign Origin is rejected', () async {
+    expect(await raw(headers: {'origin': 'https://evil.example'}), 403);
+  });
+
+  test('DNS-rebinding Host is rejected', () async {
+    expect(
+      await raw(headers: {'host': 'evil.example:${McpServer.instance.port}'}),
+      403,
+    );
+  });
+
+  test('non-JSON content type is rejected', () async {
+    expect(await raw(type: ContentType.text), 415);
   });
 }

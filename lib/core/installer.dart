@@ -290,7 +290,7 @@ class Installer extends ChangeNotifier {
       // ---- cache ----
       if (cacheDir != null) {
         job.setStage('Copying game cache', .85);
-        await _pushCache(job, cacheDir);
+        if (!await _pushCache(job, cacheDir)) return; // cancelled
       }
 
       job.state = JobState.done;
@@ -501,20 +501,30 @@ class Installer extends ChangeNotifier {
     return ks;
   }
 
-  Future<void> _pushCache(InstallJob job, String cacheDir) async {
+  /// Push the unpacked obb/data folders. Returns false when the job was
+  /// cancelled midway; throws when adb fails, so a half-copied cache never
+  /// counts as a finished install (and never triggers download cleanup).
+  Future<bool> _pushCache(InstallJob job, String cacheDir) async {
     final dir = Directory(cacheDir);
-    if (!await dir.exists()) return;
+    if (!await dir.exists()) return true;
     final dest = job.cacheDest ?? 'Android/obb';
     await for (final e in dir.list()) {
-      if (_checkCancelled(job)) return;
+      if (_checkCancelled(job)) return false;
       final name = p.basename(e.path);
       if (e is Directory) {
         job.addLog('push $name -> /sdcard/$dest/$name');
         final r = await Adb.instance.push(e.path, '/sdcard/$dest/$name');
         job.addLog('${r.stdout} ${r.stderr}'.trim());
+        if (r.exitCode != 0) {
+          throw StateError(
+            'cache copy failed for $name (adb exit ${r.exitCode})',
+          );
+        }
       }
     }
+    if (_checkCancelled(job)) return false;
     job.addLog('cache done');
+    return true;
   }
 
   Future<void> _recordHistory(InstallJob job) async {

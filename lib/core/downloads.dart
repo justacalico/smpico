@@ -177,14 +177,12 @@ class Downloads extends ChangeNotifier {
 
   /// Start waiting jobs while there is a free slot.
   void _pump() {
-    var slots = _maxConcurrent -
+    var slots =
+        _maxConcurrent -
         jobs
-            .where(
-              (j) => j.state == 'downloading' || j.state == 'unpacking',
-            )
+            .where((j) => j.state == 'downloading' || j.state == 'unpacking')
             .length;
-    for (final j
-        in jobs.where((j) => j.state == 'waiting').toList().reversed) {
+    for (final j in jobs.where((j) => j.state == 'waiting').toList().reversed) {
       if (slots <= 0) break;
       slots--;
       _run(j);
@@ -225,7 +223,10 @@ class Downloads extends ChangeNotifier {
       final resolved = await _resolveUrl(job);
       if (resolved == null) throw Exception('could not resolve link');
       dlog('download resolved (${job.kind}): $resolved');
-      job.fileName ??= _fileName(resolved) ?? '${job.title}.bin';
+      job.fileName ??= _uniqueName(
+        job,
+        _fileName(resolved) ?? '${job.title}.bin',
+      );
       _persist();
       final out = File(p.join(job.targetDir.path, job.fileName!));
       final part = File('${out.path}.part');
@@ -256,9 +257,8 @@ class Downloads extends ChangeNotifier {
       var append = false;
       if (offset > 0 && status == 206) {
         append = true;
-        final m = RegExp(r'/(\d+)').firstMatch(
-          res.headers.value('content-range') ?? '',
-        );
+        final m = RegExp(r'/(\d+)')
+            .firstMatch(res.headers.value('content-range') ?? '');
         job.total = m != null ? int.parse(m.group(1)!) : 0;
       } else {
         if (offset > 0) {
@@ -269,10 +269,8 @@ class Downloads extends ChangeNotifier {
           }
           offset = 0;
         }
-        job.total = int.tryParse(
-              res.headers.value('content-length') ?? '',
-            ) ??
-            0;
+        job.total =
+            int.tryParse(res.headers.value('content-length') ?? '') ?? 0;
       }
 
       final raf = await part.open(
@@ -312,9 +310,8 @@ class Downloads extends ChangeNotifier {
   }
 
   bool _rangeSatisfies(Response res, int have) {
-    final m = RegExp(r'\*/(\d+)').firstMatch(
-      res.headers.value('content-range') ?? '',
-    );
+    final m = RegExp(r'\*/(\d+)')
+        .firstMatch(res.headers.value('content-range') ?? '');
     return m != null && int.parse(m.group(1)!) == have;
   }
 
@@ -338,6 +335,32 @@ class Downloads extends ChangeNotifier {
     notifyListeners();
     _persist();
     _pump();
+  }
+
+  /// Pick a name no other job uses and nothing on disk occupies, so two
+  /// downloads that resolve to the same filename never share a .part file
+  /// or reuse each other's finished output. Runs synchronously right after
+  /// the name is known, so concurrent jobs can't race for the same name.
+  String _uniqueName(DownloadJob job, String wanted) {
+    final base = p.basename(wanted);
+    bool taken(String n) {
+      if (jobs.any((o) => !identical(o, job) && o.fileName == n)) return true;
+      final f = p.join(job.targetDir.path, n);
+      return File(f).existsSync() ||
+          File('$f.part').existsSync() ||
+          Directory(f).existsSync();
+    }
+
+    if (!taken(base)) return base;
+    // insert the counter before the first dot so multi-extension names
+    // (game.7z.001) keep their full suffix
+    final dot = base.indexOf('.', 1);
+    final stem = dot > 0 ? base.substring(0, dot) : base;
+    final ext = dot > 0 ? base.substring(dot) : '';
+    for (var i = 2; ; i++) {
+      final n = '$stem ($i)$ext';
+      if (!taken(n)) return n;
+    }
   }
 
   String? _fileName(String url) {
@@ -386,10 +409,11 @@ class Downloads extends ChangeNotifier {
     if (lower.endsWith('.zip')) {
       // decode + extract on a worker isolate so big archives don't jank the UI
       final port = ReceivePort();
-      final iso = await Isolate.spawn(
-        _unpackZipWorker,
-        (port.sendPort, path, outDir.path),
-      );
+      final iso = await Isolate.spawn(_unpackZipWorker, (
+        port.sendPort,
+        path,
+        outDir.path,
+      ));
       await for (final m in port) {
         if (m is double) {
           onProgress?.call(m);
@@ -439,8 +463,14 @@ class Downloads extends ChangeNotifier {
       final ar = ZipDecoder().decodeBytes(bytes);
       Directory(outDirPath).createSync(recursive: true);
       var done = 0;
+      final root = p.normalize(p.absolute(outDirPath));
       for (final f in ar) {
-        final target = p.join(outDirPath, f.name);
+        // reject entries that would land outside the output dir
+        // ("../x", absolute paths, drive letters)
+        final target = p.normalize(p.join(root, f.name));
+        if (target != root && !p.isWithin(root, target)) {
+          throw StateError('unsafe path in archive: ${f.name}');
+        }
         // some archives flag directory entries as files; the trailing
         // slash is the reliable check
         if (f.isFile && !f.name.endsWith('/')) {
