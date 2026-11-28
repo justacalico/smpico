@@ -363,6 +363,15 @@ class TranslationsRu with BaseTranslations<AppLocale, Translations> implements T
 	@override String torboxFallbackNotice({required Object arg1}) => 'TorBox не смог отдать файл (${arg1}), поэтому используется исходная ссылка';
 	@override String get copyLog => 'Копировать ошибку и журнал';
 	@override String get downloadReconnecting => 'Соединение прервалось, переподключаемся…';
+	@override String get restartDownload => 'Переподключиться сейчас (скачанное сохранится)';
+	@override String get downloadPaused => 'Пауза';
+	@override String get pauseDownload => 'Пауза (скачанное сохранится)';
+	@override String get resumeDownload => 'Продолжить';
+	@override String get removeDownloadTitle => 'Удалить загрузку?';
+	@override String get removeDownloadBody => 'Частично скачанный файл тоже будет удалён с диска. Продолжить?';
+	@override String get dontAskAgain => 'Больше не спрашивать';
+	@override String get confirmRemoveDownload => 'Спрашивать перед удалением загрузки';
+	@override String get confirmRemoveDownloadHint => 'Предупреждать, что удаление незавершённой загрузки удаляет её частичный файл';
 	@override String get logCopied => 'Ошибка и журнал скопированы в буфер обмена';
 	@override String get retry => 'Повторить';
 }
@@ -695,6 +704,15 @@ extension on TranslationsRu {
 			'torboxFallbackNotice' => ({required Object arg1}) => 'TorBox не смог отдать файл (${arg1}), поэтому используется исходная ссылка',
 			'copyLog' => 'Копировать ошибку и журнал',
 			'downloadReconnecting' => 'Соединение прервалось, переподключаемся…',
+			'restartDownload' => 'Переподключиться сейчас (скачанное сохранится)',
+			'downloadPaused' => 'Пауза',
+			'pauseDownload' => 'Пауза (скачанное сохранится)',
+			'resumeDownload' => 'Продолжить',
+			'removeDownloadTitle' => 'Удалить загрузку?',
+			'removeDownloadBody' => 'Частично скачанный файл тоже будет удалён с диска. Продолжить?',
+			'dontAskAgain' => 'Больше не спрашивать',
+			'confirmRemoveDownload' => 'Спрашивать перед удалением загрузки',
+			'confirmRemoveDownloadHint' => 'Предупреждать, что удаление незавершённой загрузки удаляет её частичный файл',
 			'logCopied' => 'Ошибка и журнал скопированы в буфер обмена',
 			'retry' => 'Повторить',
 			_ => null,

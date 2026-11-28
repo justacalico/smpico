@@ -322,6 +322,15 @@
   "torboxFallbackNotice": "TorBox couldn't deliver this file ({arg1}), so it's using the original link instead",
   "copyLog": "Copy error and log",
   "downloadReconnecting": "Connection dropped, reconnecting…",
+  "restartDownload": "Reconnect now (keeps what is already downloaded)",
+  "downloadPaused": "Paused",
+  "pauseDownload": "Pause (keeps what is already downloaded)",
+  "resumeDownload": "Resume",
+  "removeDownloadTitle": "Remove download?",
+  "removeDownloadBody": "This also deletes the partly downloaded file from your disk. Proceed?",
+  "dontAskAgain": "Don't ask again",
+  "confirmRemoveDownload": "Ask before removing a download",
+  "confirmRemoveDownloadHint": "Warn that removing an unfinished download deletes its partial file",
   "logCopied": "Error and log copied to clipboard",
   "retry": "Retry"
 }

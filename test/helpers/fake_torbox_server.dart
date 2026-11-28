@@ -90,14 +90,24 @@ class FakeTorBoxServer {
       requests.where((r) => r.path.endsWith(pathSuffix)).toList();
 
   Future<void> _serve() async {
+    // Handle requests concurrently, so one stalled response doesn't hold
+    // up the client's reconnect behind it.
     await for (final req in _server) {
+      unawaited(_handleSafely(req));
+    }
+  }
+
+  Future<void> _handleSafely(HttpRequest req) async {
+    try {
+      await _handle(req);
+    } catch (e) {
       try {
-        await _handle(req);
-      } catch (e) {
         req.response
           ..statusCode = HttpStatus.internalServerError
           ..write('fake server error: $e');
         await req.response.close();
+      } catch (_) {
+        // client already gone
       }
     }
   }

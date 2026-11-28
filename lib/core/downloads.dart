@@ -24,7 +24,7 @@ class DownloadJob extends ChangeNotifier {
   final String kind;
   final Directory targetDir;
 
-  String state = 'waiting'; // waiting, torbox_fetching, downloading, unpacking, done, failed
+  String state = 'waiting'; // waiting, torbox_fetching, downloading, paused, unpacking, done, failed
   double progress = 0;
   int received = 0;
   int total = 0;
@@ -35,6 +35,14 @@ class DownloadJob extends ChangeNotifier {
 
   /// True while a dropped original-link transfer waits to reconnect.
   bool reconnecting = false;
+
+  /// The in-flight [Downloads._run] call, so a restart can wait for the old
+  /// attempt to let go of the .part file before starting a new one.
+  Future<void>? _running;
+
+  /// Set while [Downloads.pause] or [Downloads.restart] stops the transfer,
+  /// so the cancelled run doesn't mark the job failed on its way out.
+  bool _stopping = false;
   String? error;
   String? outPath;
 
@@ -113,6 +121,7 @@ class Downloads extends ChangeNotifier {
     this._torboxPollInterval = const Duration(seconds: 5),
     this._speedSampleInterval = const Duration(seconds: 1),
     this._retryDelay = const Duration(seconds: 2),
+    this._stallTimeout = const Duration(seconds: 45),
   }) : _dio =
            dio ??
            Dio(
@@ -131,6 +140,11 @@ class Downloads extends ChangeNotifier {
   final Duration _torboxPollInterval;
   final Duration _speedSampleInterval;
   final Duration _retryDelay;
+
+  /// How long a transfer may receive nothing before it counts as dropped.
+  /// A dead route (a VPN switched off, say) otherwise hangs until dio's
+  /// 5-minute receive timeout.
+  final Duration _stallTimeout;
 
   /// Reconnects allowed in a row without new bytes before a drop is fatal.
   static const _maxRetriesWithoutProgress = 4;
@@ -254,6 +268,14 @@ class Downloads extends ChangeNotifier {
         job.source = 'torbox';
         job.torboxStage = 'fetching';
         toPoll.add(job);
+      } else if (savedState == 'paused') {
+        job.state = 'paused';
+        job._forceOriginal = job.source == 'original' && job.fileName != null;
+        final name = job.fileName;
+        if (name != null) {
+          final part = File(p.join(dir.path, '$name.part'));
+          if (part.existsSync()) job.received = part.lengthSync();
+        }
       } else if (job.source == 'original' && job.fileName != null) {
         job._forceOriginal = true;
       }
@@ -283,6 +305,7 @@ class Downloads extends ChangeNotifier {
               j.state == 'waiting' ||
               j.state == 'torbox_fetching' ||
               j.state == 'downloading' ||
+              j.state == 'paused' ||
               j.state == 'unpacking' ||
               // kept so Retry (resuming the .part) and Remove (deleting it)
               // still work after a restart
@@ -298,7 +321,10 @@ class Downloads extends ChangeNotifier {
             'source': j.source,
             'torboxId': j.torboxId,
             if (j.fallbackReason != null) 'fallbackReason': j.fallbackReason,
-            'state': j.state == 'torbox_fetching' || j.state == 'failed'
+            'state':
+                j.state == 'torbox_fetching' ||
+                    j.state == 'failed' ||
+                    j.state == 'paused'
                 ? j.state
                 : 'waiting',
             if (j.state == 'failed' && j.error != null) 'error': j.error,
@@ -375,7 +401,7 @@ class Downloads extends ChangeNotifier {
     for (final j in jobs.where((j) => j.state == 'waiting').toList().reversed) {
       if (slots <= 0) break;
       slots--;
-      _run(j);
+      j._running = _run(j);
     }
   }
 
@@ -789,7 +815,8 @@ class Downloads extends ChangeNotifier {
       job._notify();
     });
     try {
-      await for (final chunk in res.data!.stream) {
+      final body = _untilCancelled(res.data!.stream, job.cancelToken);
+      await for (final chunk in body.timeout(_stallTimeout)) {
         await raf.writeFrom(chunk);
         received += chunk.length;
         job.received = received;
@@ -861,15 +888,55 @@ class Downloads extends ChangeNotifier {
       await _finish(job, outPath);
       return;
     } catch (e) {
-      job.state = 'failed';
-      final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
-      job.error = TorBoxClient.redact('$e', apiKey: apiKey);
-      dlog('download FAILED: ${job.title}: ${job.error}');
+      if (job.cancelToken.isCancelled && job._stopping) {
+        // pause/restart sets the next state itself
+        job.speed = 0;
+      } else {
+        job.state = 'failed';
+        final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
+        job.error = TorBoxClient.redact('$e', apiKey: apiKey);
+        if (job.cancelToken.isCancelled) {
+          dlog('download stopped: ${job.title}');
+        } else {
+          dlog('download FAILED: ${job.title}: ${job.error}');
+        }
+      }
     }
     job._notify();
     notifyListeners();
     _persist();
     _pump();
+  }
+
+  /// [body] that ends with the cancel error once [token] is cancelled. Dio
+  /// only cancels the request itself: once the body is streaming, a cancel
+  /// leaves the `await for` waiting on a connection that may never speak
+  /// again (exactly the dead-VPN case a restart is for).
+  static Stream<Uint8List> _untilCancelled(
+    Stream<Uint8List> body,
+    CancelToken token,
+  ) {
+    late final StreamController<Uint8List> out;
+    StreamSubscription<Uint8List>? sub;
+    out = StreamController<Uint8List>(
+      onListen: () {
+        sub = body.listen(
+          out.add,
+          onError: out.addError,
+          onDone: out.close,
+        );
+        token.whenCancel.then((e) {
+          if (out.isClosed) return;
+          out.addError(e);
+          out.close();
+          sub?.cancel();
+        });
+      },
+      onPause: () => sub?.pause(),
+      onResume: () => sub?.resume(),
+      onCancel: () => sub?.cancel(),
+    );
+    return out.stream;
   }
 
   /// Download from the original link, reconnecting when the connection
@@ -1079,13 +1146,83 @@ class Downloads extends ChangeNotifier {
     _pump();
   }
 
+  /// Start a download over: drop its current connection (or TorBox poll)
+  /// and queue it again, resuming from the .part file. For a transfer stuck
+  /// on a dead network; a failed job is simply retried.
+  Future<void> restart(DownloadJob job) async {
+    if (job.state == 'failed') return retry(job);
+    if (job.state != 'downloading' && job.state != 'torbox_fetching') return;
+    dlog('download restarted by user: ${job.title}');
+    job._torboxPollGen++;
+    await _stop(job, 'restarted');
+    job.state = 'failed';
+    retry(job);
+  }
+
+  /// Cancel [job]'s transfer and wait for its run to let go of the .part,
+  /// without the run marking the job failed.
+  Future<void> _stop(DownloadJob job, String why) async {
+    job._stopping = true;
+    try {
+      job.cancelToken.cancel(why);
+      final run = job._running;
+      if (run != null) await run;
+    } finally {
+      job._stopping = false;
+    }
+  }
+
+  /// Pause a queued, fetching or downloading job. The .part file and any
+  /// TorBox download are kept, so [resume] picks up where it stopped.
+  Future<void> pause(DownloadJob job) async {
+    const pausable = {'waiting', 'torbox_fetching', 'downloading'};
+    if (!pausable.contains(job.state)) return;
+    final wasDownloading = job.state == 'downloading';
+    job._torboxPollGen++;
+    // set first, so the run (and _pump) see it as paused at once
+    job.state = 'paused';
+    job.reconnecting = false;
+    job.speed = 0;
+    job._notify();
+    notifyListeners();
+    if (wasDownloading) await _stop(job, 'paused');
+    // it may have finished in the meantime
+    if (job.state == 'done' || job.state == 'unpacking') return;
+    job.state = 'paused';
+    job.speed = 0;
+    dlog('download paused at ${job.received} bytes: ${job.title}');
+    job._notify();
+    notifyListeners();
+    _persist();
+    _pump();
+  }
+
+  /// Queue a paused job again; it resumes from its .part file.
+  void resume(DownloadJob job) {
+    if (job.state != 'paused') return;
+    dlog('download resumed: ${job.title}');
+    job.cancelToken = CancelToken();
+    job.error = null;
+    job.state = 'waiting';
+    job._notify();
+    notifyListeners();
+    _persist();
+    _pump();
+  }
+
   /// Drop [job] from the queue and delete its partial `.part` file, if any.
   ///
   /// [cancel] keeps the `.part` so Retry can resume; removing is where the
   /// download is given up, so the partial bytes go too. A finished file is
   /// never touched. An active job is cancelled first.
   Future<void> remove(DownloadJob job) async {
-    const active = {'waiting', 'torbox_fetching', 'downloading', 'unpacking'};
+    const active = {
+      'waiting',
+      'torbox_fetching',
+      'downloading',
+      'paused',
+      'unpacking',
+    };
     if (active.contains(job.state)) await cancel(job);
     jobs.remove(job);
     notifyListeners();

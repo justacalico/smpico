@@ -375,6 +375,143 @@ void main() {
     expect(server.requestsTo('/hoster/dead-game.zip'), hasLength(5));
   });
 
+  test('restart drops a hung connection and resumes from the .part', () async {
+    final payload = List<int>.generate(64 * 1024, (i) => i % 251);
+    server.originalFiles['hung-game.zip'] = payload;
+    final hang = Completer<void>();
+    server.originalStalls['hung-game.zip'] = hang;
+
+    final downloads = Downloads(downloadsDir: tmp);
+    final job = await downloads.enqueue(
+      title: 'Hung Game',
+      url: server.originalFileUrl('hung-game.zip'),
+      kind: 'direct',
+    );
+    while (job.received == 0) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(job.state, 'downloading');
+
+    // the network comes back; the next request is served normally
+    server.originalStalls.remove('hung-game.zip');
+    await downloads.restart(job);
+    await waitForTerminalState(job);
+    hang.complete();
+
+    expect(job.state, 'done');
+    expect(await File(job.outPath!).readAsBytes(), payload);
+    final reqs = server.requestsTo('/hoster/hung-game.zip');
+    expect(reqs, hasLength(2));
+    expect(reqs.last.headers['range'], 'bytes=${payload.length ~/ 2}-');
+  });
+
+  test('pause keeps the .part and resume continues from it', () async {
+    final payload = List<int>.generate(64 * 1024, (i) => i % 251);
+    server.originalFiles['paused-game.zip'] = payload;
+    final hang = Completer<void>();
+    server.originalStalls['paused-game.zip'] = hang;
+
+    final downloads = Downloads(downloadsDir: tmp);
+    final job = await downloads.enqueue(
+      title: 'Paused Game',
+      url: server.originalFileUrl('paused-game.zip'),
+      kind: 'direct',
+    );
+    while (job.received == 0) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+
+    await downloads.pause(job);
+    expect(job.state, 'paused');
+    expect(job.error, isNull);
+    final part = File(p.join(tmp.path, 'paused-game.zip.part'));
+    expect(await part.length(), payload.length ~/ 2);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final saved =
+        jsonDecode(
+              await File(p.join(tmp.path, 'downloads.json')).readAsString(),
+            )
+            as List;
+    expect(saved.single['state'], 'paused');
+
+    server.originalStalls.remove('paused-game.zip');
+    downloads.resume(job);
+    await waitForTerminalState(job);
+    hang.complete();
+
+    expect(job.state, 'done');
+    expect(await File(job.outPath!).readAsBytes(), payload);
+    final reqs = server.requestsTo('/hoster/paused-game.zip');
+    expect(reqs, hasLength(2));
+    expect(reqs.last.headers['range'], 'bytes=${payload.length ~/ 2}-');
+  });
+
+  test('a paused download stays paused after a restart', () async {
+    final payload = List<int>.generate(64, (i) => i);
+    server.originalFiles['still-paused.zip'] = payload;
+    await File(
+      p.join(tmp.path, 'still-paused.zip.part'),
+    ).writeAsBytes(payload.sublist(0, 20));
+    await File(p.join(tmp.path, 'downloads.json')).writeAsString(
+      jsonEncode([
+        {
+          'id': '1',
+          'title': 'Still Paused',
+          'url': server.originalFileUrl('still-paused.zip'),
+          'kind': 'direct',
+          'fileName': 'still-paused.zip',
+          'source': 'original',
+          'state': 'paused',
+        },
+      ]),
+    );
+
+    final downloads = Downloads(downloadsDir: tmp);
+    await downloads.init();
+    final job = downloads.jobs.single;
+    expect(job.state, 'paused');
+    expect(job.received, 20);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(server.requestsTo('/hoster/still-paused.zip'), isEmpty);
+
+    downloads.resume(job);
+    await waitForTerminalState(job);
+    expect(job.state, 'done');
+    expect(await File(job.outPath!).readAsBytes(), payload);
+    expect(
+      server.requestsTo('/hoster/still-paused.zip').single.headers['range'],
+      'bytes=20-',
+    );
+  });
+
+  test('a transfer that receives nothing for a while reconnects', () async {
+    final payload = List<int>.generate(64 * 1024, (i) => i % 251);
+    server.originalFiles['silent-game.zip'] = payload;
+    final hang = Completer<void>();
+    server.originalStalls['silent-game.zip'] = hang;
+
+    final downloads = Downloads(
+      downloadsDir: tmp,
+      retryDelay: const Duration(milliseconds: 10),
+      stallTimeout: const Duration(milliseconds: 300),
+    );
+    final job = await downloads.enqueue(
+      title: 'Silent Game',
+      url: server.originalFileUrl('silent-game.zip'),
+      kind: 'direct',
+    );
+    while (job.received == 0) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    server.originalStalls.remove('silent-game.zip');
+    await waitForTerminalState(job);
+    hang.complete();
+
+    expect(job.state, 'done');
+    expect(await File(job.outPath!).readAsBytes(), payload);
+    expect(server.requestsTo('/hoster/silent-game.zip'), hasLength(2));
+  });
+
   test('a 404 from the original link fails without reconnecting', () async {
     final downloads = Downloads(
       downloadsDir: tmp,

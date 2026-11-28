@@ -360,6 +360,15 @@ class TranslationsZhCn with BaseTranslations<AppLocale, Translations> implements
 	@override String torboxFallbackNotice({required Object arg1}) => 'TorBox 无法提供此文件（${arg1}），已改用原始链接';
 	@override String get copyLog => '复制错误和日志';
 	@override String get downloadReconnecting => '连接中断，正在重新连接…';
+	@override String get restartDownload => '立即重新连接（保留已下载的部分）';
+	@override String get downloadPaused => '已暂停';
+	@override String get pauseDownload => '暂停（保留已下载部分）';
+	@override String get resumeDownload => '继续';
+	@override String get removeDownloadTitle => '删除下载？';
+	@override String get removeDownloadBody => '这也会从磁盘删除已部分下载的文件。是否继续？';
+	@override String get dontAskAgain => '不再询问';
+	@override String get confirmRemoveDownload => '删除下载前询问';
+	@override String get confirmRemoveDownloadHint => '提醒删除未完成的下载会同时删除其部分文件';
 	@override String get logCopied => '错误和日志已复制到剪贴板';
 	@override String get retry => '重试';
 }
@@ -692,6 +701,15 @@ extension on TranslationsZhCn {
 			'torboxFallbackNotice' => ({required Object arg1}) => 'TorBox 无法提供此文件（${arg1}），已改用原始链接',
 			'copyLog' => '复制错误和日志',
 			'downloadReconnecting' => '连接中断，正在重新连接…',
+			'restartDownload' => '立即重新连接（保留已下载的部分）',
+			'downloadPaused' => '已暂停',
+			'pauseDownload' => '暂停（保留已下载部分）',
+			'resumeDownload' => '继续',
+			'removeDownloadTitle' => '删除下载？',
+			'removeDownloadBody' => '这也会从磁盘删除已部分下载的文件。是否继续？',
+			'dontAskAgain' => '不再询问',
+			'confirmRemoveDownload' => '删除下载前询问',
+			'confirmRemoveDownloadHint' => '提醒删除未完成的下载会同时删除其部分文件',
 			'logCopied' => '错误和日志已复制到剪贴板',
 			'retry' => '重试',
 			_ => null,

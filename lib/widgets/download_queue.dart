@@ -344,6 +344,7 @@ class _QueueJobRowState extends State<_QueueJobRow> {
       'torbox_fetching' =>
         j.torboxStage == 'stalled' ? t.torboxStalled : t.torboxFetching,
       'downloading' => t.downloading,
+      'paused' => t.downloadPaused,
       'unpacking' => t.unpacking,
       'done' => t.successful,
       'failed' => t.error,
@@ -353,13 +354,13 @@ class _QueueJobRowState extends State<_QueueJobRow> {
         j.error ??
         (isTorBoxFetching
             ? torboxFetchSubtitle(j)
-            : j.state == 'downloading'
+            : j.state == 'downloading' || j.state == 'paused'
             ? transferSubtitle(j)
             : (j.outPath ?? j.url));
     final stateColor = switch (j.state) {
       'done' => EZColors.ok,
       'failed' => EZColors.bad,
-      'waiting' => EZColors.textDim,
+      'waiting' || 'paused' => EZColors.textDim,
       'torbox_fetching' =>
         j.torboxStage == 'stalled' ? EZColors.warn : EZColors.accent,
       _ => EZColors.accent,
@@ -431,20 +432,25 @@ class _QueueJobRowState extends State<_QueueJobRow> {
                 ),
                 const SizedBox(width: 4),
               ],
-              if (active)
+              if (j.state == 'downloading' || j.state == 'torbox_fetching') ...[
                 EZIconButton(
-                  Icons.close,
-                  tooltip: t.cancel,
+                  Icons.refresh,
+                  tooltip: t.restartDownload,
                   size: 24,
-                  onPressed: () => Downloads.instance.cancel(j),
-                )
-              else
-                EZIconButton(
-                  Icons.close,
-                  tooltip: t.remove,
-                  size: 24,
-                  onPressed: () => Downloads.instance.remove(j),
+                  onPressed: () => Downloads.instance.restart(j),
                 ),
+                const SizedBox(width: 4),
+              ],
+              if (PauseResumeButton.showsFor(j)) ...[
+                PauseResumeButton(j, size: 24),
+                const SizedBox(width: 4),
+              ],
+              EZIconButton(
+                Icons.close,
+                tooltip: t.remove,
+                size: 24,
+                onPressed: () => confirmRemoveDownload(context, j),
+              ),
             ],
           ),
           if (isTorBoxFetching) ...[
@@ -458,16 +464,18 @@ class _QueueJobRowState extends State<_QueueJobRow> {
               ),
             ),
           ],
-          if (active) ...[
+          if (active || j.state == 'paused') ...[
             const SizedBox(height: 8),
             ClipRRect(
               borderRadius: BorderRadius.circular(2),
               child: LinearProgressIndicator(
-                value: progressValue,
+                value: j.state == 'paused' ? (progressValue ?? 0) : progressValue,
                 minHeight: 3,
                 backgroundColor: const Color(0xFF2C2C2C),
                 valueColor: AlwaysStoppedAnimation(
-                  isTorBoxFetching && j.torboxStage == 'stalled'
+                  j.state == 'paused'
+                      ? EZColors.textDim
+                      : isTorBoxFetching && j.torboxStage == 'stalled'
                       ? EZColors.warn
                       : EZColors.accent,
                 ),

@@ -1005,6 +1005,33 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// en: 'Connection dropped, reconnecting…'
 	String get downloadReconnecting => 'Connection dropped, reconnecting…';
 
+	/// en: 'Reconnect now (keeps what is already downloaded)'
+	String get restartDownload => 'Reconnect now (keeps what is already downloaded)';
+
+	/// en: 'Paused'
+	String get downloadPaused => 'Paused';
+
+	/// en: 'Pause (keeps what is already downloaded)'
+	String get pauseDownload => 'Pause (keeps what is already downloaded)';
+
+	/// en: 'Resume'
+	String get resumeDownload => 'Resume';
+
+	/// en: 'Remove download?'
+	String get removeDownloadTitle => 'Remove download?';
+
+	/// en: 'This also deletes the partly downloaded file from your disk. Proceed?'
+	String get removeDownloadBody => 'This also deletes the partly downloaded file from your disk. Proceed?';
+
+	/// en: 'Don't ask again'
+	String get dontAskAgain => 'Don\'t ask again';
+
+	/// en: 'Ask before removing a download'
+	String get confirmRemoveDownload => 'Ask before removing a download';
+
+	/// en: 'Warn that removing an unfinished download deletes its partial file'
+	String get confirmRemoveDownloadHint => 'Warn that removing an unfinished download deletes its partial file';
+
 	/// en: 'Error and log copied to clipboard'
 	String get logCopied => 'Error and log copied to clipboard';
 
@@ -1340,6 +1367,15 @@ extension on Translations {
 			'torboxFallbackNotice' => ({required Object arg1}) => 'TorBox couldn\'t deliver this file (${arg1}), so it\'s using the original link instead',
 			'copyLog' => 'Copy error and log',
 			'downloadReconnecting' => 'Connection dropped, reconnecting…',
+			'restartDownload' => 'Reconnect now (keeps what is already downloaded)',
+			'downloadPaused' => 'Paused',
+			'pauseDownload' => 'Pause (keeps what is already downloaded)',
+			'resumeDownload' => 'Resume',
+			'removeDownloadTitle' => 'Remove download?',
+			'removeDownloadBody' => 'This also deletes the partly downloaded file from your disk. Proceed?',
+			'dontAskAgain' => 'Don\'t ask again',
+			'confirmRemoveDownload' => 'Ask before removing a download',
+			'confirmRemoveDownloadHint' => 'Warn that removing an unfinished download deletes its partial file',
 			'logCopied' => 'Error and log copied to clipboard',
 			'retry' => 'Retry',
 			_ => null,

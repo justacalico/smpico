@@ -325,3 +325,33 @@ class StatusDot extends StatelessWidget {
 }
 
 /// Green check circle for cracked matrix.
+
+/// QCheckBox styled per global.qss: 18px, rounded 5, #677ea1 checked.
+class EZCheckbox extends StatelessWidget {
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  const EZCheckbox({
+    super.key,
+    required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => onChanged(!value),
+      child: Container(
+        width: 18,
+        height: 18,
+        decoration: BoxDecoration(
+          color: value ? const Color(0xFF677EA1) : const Color(0xFF1D1D1D),
+          border: Border.all(
+            color: value ? const Color(0xFF677EA1) : const Color(0xFF3C3C3C),
+          ),
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: value
+            ? const Icon(Icons.check, size: 14, color: Colors.white)
+            : null,
+      ),
+    );
+  }
+}

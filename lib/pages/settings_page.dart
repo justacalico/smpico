@@ -124,6 +124,12 @@ class _SettingsPageState extends State<SettingsPage> {
             t.maxConcurrentDownloadsHint,
             _concurrencyPicker(),
           ),
+          _switch(
+            t.confirmRemoveDownload,
+            t.confirmRemoveDownloadHint,
+            'confirm_remove_download',
+            true,
+          ),
           _section(t.torbox),
           _switch(
             t.torboxEnabled,

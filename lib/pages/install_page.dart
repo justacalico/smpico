@@ -535,6 +535,7 @@ class _DownloadCardState extends State<_DownloadCard> {
       'torbox_fetching' =>
         j.torboxStage == 'stalled' ? t.torboxStalled : t.torboxFetching,
       'downloading' => t.downloading,
+      'paused' => t.downloadPaused,
       'unpacking' => t.unpacking,
       'done' => t.successful,
       'failed' => t.error,
@@ -543,7 +544,7 @@ class _DownloadCardState extends State<_DownloadCard> {
     final stateColor = switch (j.state) {
       'done' => EZColors.ok,
       'failed' => EZColors.bad,
-      'waiting' => EZColors.textDim,
+      'waiting' || 'paused' => EZColors.textDim,
       'torbox_fetching' =>
         j.torboxStage == 'stalled' ? EZColors.warn : EZColors.accent,
       _ => EZColors.warn,
@@ -552,7 +553,7 @@ class _DownloadCardState extends State<_DownloadCard> {
         j.error ??
         (isTorBoxFetching
             ? torboxFetchSubtitle(j)
-            : j.state == 'downloading'
+            : j.state == 'downloading' || j.state == 'paused'
             ? transferSubtitle(j)
             : (j.outPath ?? j.url));
     final progressValue = isTorBoxFetching
@@ -626,20 +627,25 @@ class _DownloadCardState extends State<_DownloadCard> {
                   ),
                   const SizedBox(width: 4),
                 ],
-                if (active)
+                if (j.state == 'downloading' || j.state == 'torbox_fetching') ...[
                   EZIconButton(
-                    Icons.close,
-                    tooltip: t.cancel,
+                    Icons.refresh,
+                    tooltip: t.restartDownload,
                     size: 26,
-                    onPressed: () => Downloads.instance.cancel(j),
-                  )
-                else
-                  EZIconButton(
-                    Icons.close,
-                    tooltip: t.remove,
-                    size: 26,
-                    onPressed: () => Downloads.instance.remove(j),
+                    onPressed: () => Downloads.instance.restart(j),
                   ),
+                  const SizedBox(width: 4),
+                ],
+                if (PauseResumeButton.showsFor(j)) ...[
+                  PauseResumeButton(j, size: 26),
+                  const SizedBox(width: 4),
+                ],
+                EZIconButton(
+                  Icons.close,
+                  tooltip: t.remove,
+                  size: 26,
+                  onPressed: () => confirmRemoveDownload(context, j),
+                ),
               ],
             ),
           ),
@@ -655,13 +661,15 @@ class _DownloadCardState extends State<_DownloadCard> {
                 ),
               ),
             ),
-          if (active)
+          if (active || j.state == 'paused')
             LinearProgressIndicator(
-              value: progressValue,
+              value: j.state == 'paused' ? (progressValue ?? 0) : progressValue,
               minHeight: 3,
               backgroundColor: const Color(0xFF2C2C2C),
               valueColor: AlwaysStoppedAnimation(
-                isTorBoxFetching && j.torboxStage == 'stalled'
+                j.state == 'paused'
+                    ? EZColors.textDim
+                    : isTorBoxFetching && j.torboxStage == 'stalled'
                     ? EZColors.warn
                     : EZColors.accent,
               ),
