@@ -553,10 +553,46 @@ class _DownloadCardState extends State<_DownloadCard> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        j.title,
-                        style: EZText.title,
-                        overflow: TextOverflow.ellipsis,
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              j.title,
+                              style: EZText.title,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: j.source == 'torbox'
+                                  ? EZColors.accent.withValues(alpha: 0.18)
+                                  : const Color(0xFF333333),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                color: j.source == 'torbox'
+                                    ? EZColors.accent.withValues(alpha: 0.5)
+                                    : const Color(0xFF444444),
+                              ),
+                            ),
+                            child: Text(
+                              j.source == 'torbox'
+                                  ? t.torboxSourceTorBox
+                                  : t.torboxSourceOriginal,
+                              style: TextStyle(
+                                color: j.source == 'torbox'
+                                    ? EZColors.accent
+                                    : EZColors.textDim,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -566,6 +602,16 @@ class _DownloadCardState extends State<_DownloadCard> {
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
+                      if (j.fallbackReason != null &&
+                          j.fallbackReason!.isNotEmpty)
+                        Text(
+                          j.fallbackReason!,
+                          style: EZText.hint.copyWith(
+                            color: EZColors.warn,
+                            fontSize: 10,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                     ],
                   ),
                 ),

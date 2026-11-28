@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../core/catalog.dart';
+import '../core/downloads.dart';
 import '../core/packages.dart';
 import '../core/paths.dart';
+import '../core/torbox.dart';
 import '../core/translator.dart';
 import '../core/mcp_server.dart';
 import '../core/updater.dart';
@@ -21,6 +23,10 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
+  bool _testingTorBox = false;
+  String? _torboxTestMessage;
+  bool? _torboxTestValid;
+
   @override
   void initState() {
     super.initState();
@@ -117,6 +123,18 @@ class _SettingsPageState extends State<SettingsPage> {
             t.maxConcurrentDownloads,
             t.maxConcurrentDownloadsHint,
             _concurrencyPicker(),
+          ),
+          _section(t.torbox),
+          _switch(
+            t.torboxEnabled,
+            t.torboxEnabledHint,
+            'torbox_enabled',
+            true,
+          ),
+          _row(
+            t.torboxApiKey,
+            t.torboxApiKeyHint,
+            _torboxKeyField(),
           ),
           _section(t.aiAgents),
           _row(
@@ -436,6 +454,103 @@ class _SettingsPageState extends State<SettingsPage> {
             Settings.instance.set('translate_libre_url', v.trim()),
       ),
     );
+  }
+
+  Widget _torboxKeyField() {
+    final key = Settings.instance.get<String>('torbox_api_key', '');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 200,
+              child: TextFormField(
+                initialValue: key,
+                obscureText: true,
+                enableSuggestions: false,
+                autocorrect: false,
+                style: const TextStyle(fontSize: 12, color: EZColors.textBright),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: '••••••••',
+                  hintStyle: EZText.hint,
+                  filled: true,
+                  fillColor: EZColors.consoleBg,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFF2C2C2C)),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 8,
+                  ),
+                ),
+                onChanged: (v) {
+                  Settings.instance.set('torbox_api_key', v.trim());
+                  Downloads.instance.syncTorBoxKey();
+                  if (_torboxTestMessage != null || _torboxTestValid != null) {
+                    setState(() {
+                      _torboxTestMessage = null;
+                      _torboxTestValid = null;
+                    });
+                  }
+                },
+              ),
+            ),
+            const SizedBox(width: 8),
+            EZButton(
+              _testingTorBox ? t.torboxTesting : t.torboxTest,
+              height: 30,
+              onPressed: _testingTorBox ? null : _testTorBoxKey,
+            ),
+          ],
+        ),
+        if (_torboxTestMessage != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              _torboxTestMessage!,
+              style: EZText.hint.copyWith(
+                color: _torboxTestValid == true ? EZColors.ok : EZColors.bad,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _testTorBoxKey() async {
+    final key = Settings.instance.get<String>('torbox_api_key', '').trim();
+    if (key.isEmpty) {
+      setState(() {
+        _torboxTestValid = false;
+        _torboxTestMessage = t.torboxKeyInvalid;
+      });
+      return;
+    }
+    setState(() {
+      _testingTorBox = true;
+      _torboxTestMessage = null;
+      _torboxTestValid = null;
+    });
+    final res = await Downloads.instance.torbox.checkKey(apiKey: key);
+    if (!mounted) return;
+    setState(() {
+      _testingTorBox = false;
+      if (res.isOk && res.data != null) {
+        _torboxTestValid = true;
+        _torboxTestMessage = t.torboxKeyValid(arg1: res.data!.planName);
+      } else if (res.outcome == TorBoxOutcome.keyUnusable) {
+        _torboxTestValid = false;
+        _torboxTestMessage = t.torboxKeyInvalid;
+      } else {
+        _torboxTestValid = false;
+        _torboxTestMessage = res.detail ?? t.torboxKeyInvalid;
+      }
+    });
   }
 
   Widget _catalogAddress() {

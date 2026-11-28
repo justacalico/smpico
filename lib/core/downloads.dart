@@ -12,6 +12,7 @@ import 'installer.dart';
 import 'log.dart';
 import 'paths.dart';
 import 'tools.dart';
+import 'torbox.dart';
 
 /// Download + unpack jobs for PicoLand links (Yandex Disk, Google
 /// Drive, SberDisk) — same sources as the original app.
@@ -38,6 +39,15 @@ class DownloadJob extends ChangeNotifier {
   /// Name of the target file inside [targetDir], once known.
   String? fileName;
 
+  /// Where the download bytes come from: `'torbox'` or `'original'`.
+  String source = 'original';
+
+  /// TorBox web download id, when created on TorBox.
+  int? torboxId;
+
+  /// TorBox detail text explaining why it fell back to the original link.
+  String? fallbackReason;
+
   CancelToken cancelToken = CancelToken();
 
   DownloadJob(this.id, this.title, this.url, this.kind, this.targetDir);
@@ -46,20 +56,68 @@ class DownloadJob extends ChangeNotifier {
 }
 
 class Downloads extends ChangeNotifier {
-  Downloads({this._downloadsDir, Dio? dio})
-    : _dio =
-          dio ??
-          Dio(
-            BaseOptions(
-              connectTimeout: const Duration(seconds: 20),
-              receiveTimeout: const Duration(minutes: 5),
-            ),
-          );
+  Downloads({
+    this._downloadsDir,
+    Dio? dio,
+    TorBoxClient? torbox,
+    DateTime Function()? clock,
+  }) : _dio =
+           dio ??
+           Dio(
+             BaseOptions(
+               connectTimeout: const Duration(seconds: 20),
+               receiveTimeout: const Duration(minutes: 5),
+             ),
+           ),
+       _torbox = torbox ?? TorBoxClient(clock: clock),
+       _clock = clock ?? DateTime.now;
 
   static final Downloads instance = Downloads();
 
   final Directory? _downloadsDir;
   final Dio _dio;
+  final TorBoxClient _torbox;
+  final DateTime Function() _clock;
+
+  TorBoxClient get torbox => _torbox;
+
+  String? _rejectedTorBoxKey;
+  String? _torboxKeyNotice;
+  DateTime? _torboxCooldownUntil;
+
+  /// One-time notice shown in the download queue when TorBox rejected the key.
+  /// Cleared automatically when the saved key changes.
+  String? get torboxKeyNotice {
+    _syncKeyRejection();
+    return _torboxKeyNotice;
+  }
+
+  void dismissTorBoxKeyNotice() {
+    if (_torboxKeyNotice != null) {
+      _torboxKeyNotice = null;
+      notifyListeners();
+    }
+  }
+
+  /// Clear any session key-rejection pause if the saved key has changed.
+  void syncTorBoxKey() {
+    if (_rejectedTorBoxKey == null) return;
+    final currentKey = Settings.instance.get<String>('torbox_api_key', '').trim();
+    if (currentKey != _rejectedTorBoxKey) {
+      _rejectedTorBoxKey = null;
+      _torboxKeyNotice = null;
+      notifyListeners();
+    }
+  }
+
+  void _syncKeyRejection() {
+    if (_rejectedTorBoxKey == null) return;
+    final currentKey = Settings.instance.get<String>('torbox_api_key', '').trim();
+    if (currentKey != _rejectedTorBoxKey) {
+      _rejectedTorBoxKey = null;
+      _torboxKeyNotice = null;
+    }
+  }
 
   Future<Directory> _resolveDir() async =>
       _downloadsDir ?? await AppPaths.downloads();
@@ -224,69 +282,194 @@ class Downloads extends ChangeNotifier {
     }
   }
 
-  Future<void> _run(DownloadJob job) async {
-    job.state = 'downloading';
-    job._notify();
+  Future<void> _handleTorBoxError(
+    DownloadJob job,
+    TorBoxResult<dynamic> res,
+    String apiKey,
+  ) async {
+    final detail = res.detail != null
+        ? TorBoxClient.redact(res.detail!, apiKey: apiKey)
+        : null;
+    if (detail != null && detail.isNotEmpty) {
+      job.fallbackReason = detail;
+    }
+    if (res.outcome == TorBoxOutcome.keyUnusable) {
+      if (_rejectedTorBoxKey != apiKey) {
+        _rejectedTorBoxKey = apiKey;
+        _torboxKeyNotice = detail ?? 'TorBox API key was rejected';
+        notifyListeners();
+      }
+      dlog('torbox paused (key unusable): ${res.errorCode}');
+    } else if (res.outcome == TorBoxOutcome.rateLimited) {
+      _torboxCooldownUntil =
+          res.retryAt ?? _clock().add(const Duration(minutes: 15));
+      dlog('torbox paused (rate limited): ${res.errorCode}');
+    } else {
+      dlog('torbox fallback (${res.outcome.name}): ${detail ?? res.errorCode}');
+    }
+  }
+
+  Future<({String cdnUrl, int webId, String? fileName, String apiKey})?>
+  _tryTorBox(DownloadJob job) async {
+    final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
+    final enabled = Settings.instance.get<bool>('torbox_enabled', true);
+    if (apiKey.isEmpty || !enabled) return null;
+
+    _syncKeyRejection();
+    if (_rejectedTorBoxKey != null) return null;
+
+    if (_torboxCooldownUntil != null) {
+      if (_clock().isBefore(_torboxCooldownUntil!)) return null;
+      _torboxCooldownUntil = null;
+    }
+
+    if (!await _torbox.isSupported(job.url)) return null;
+
+    final created = await _torbox.createWebDownload(
+      job.url,
+      apiKey: apiKey,
+      addOnlyIfCached: true,
+    );
+    if (!created.isOk) {
+      await _handleTorBoxError(job, created, apiKey);
+      return null;
+    }
+
+    final webId = created.data!;
+    final statusRes = await _torbox.getStatus(
+      webId,
+      apiKey: apiKey,
+      bypassCache: true,
+    );
+    if (!statusRes.isOk) {
+      await _handleTorBoxError(job, statusRes, apiKey);
+      return null;
+    }
+
+    final status = statusRes.data!;
+    if (status.stage == TorBoxStage.failed) {
+      job.fallbackReason =
+          status.errorText ??
+          (status.downloadState.isNotEmpty
+              ? status.downloadState
+              : 'TorBox download failed');
+      dlog('torbox status failed for webId=$webId: ${job.fallbackReason}');
+      return null;
+    }
+    if (status.isMultiFile) {
+      job.fallbackReason = 'Multi-file item on TorBox';
+      dlog('torbox multi-file fallback for webId=$webId (${status.files.length} files)');
+      await _cleanupTorBox(webId, apiKey);
+      return null;
+    }
+    if (status.stage != TorBoxStage.ready) {
+      job.fallbackReason = status.downloadState.isNotEmpty
+          ? status.downloadState
+          : 'Not ready on TorBox';
+      return null;
+    }
+
+    final linkRes = await _torbox.requestDownloadLink(
+      webId,
+      apiKey: apiKey,
+      fileId: status.primaryFileId,
+    );
+    if (!linkRes.isOk) {
+      await _handleTorBoxError(job, linkRes, apiKey);
+      return null;
+    }
+
+    return (
+      cdnUrl: linkRes.data!,
+      webId: webId,
+      fileName: status.fileName,
+      apiKey: apiKey,
+    );
+  }
+
+  Future<void> _cleanupTorBox(int webId, String apiKey) async {
     try {
-      final resolved = await _resolveUrl(job);
-      if (resolved == null) throw Exception('could not resolve link');
-      dlog('download resolved (${job.kind}): $resolved');
-      job.fileName ??= _uniqueName(
-        job,
-        _fileName(resolved) ?? '${job.title}.bin',
-      );
-      _persist();
-      final out = File(p.join(job.targetDir.path, job.fileName!));
-      final part = File('${out.path}.part');
-      var offset = await part.exists() ? await part.length() : 0;
-      if (await out.exists()) {
-        // finished before the last shutdown; just needs bookkeeping
-        if (await part.exists()) await part.delete();
-        await _finish(job, out.path);
-        return;
+      final res = await _torbox.deleteWebDownload(webId, apiKey: apiKey);
+      if (!res.isOk) {
+        dlog(
+          'torbox delete failed for webId=$webId: '
+          '${TorBoxClient.redact(res.detail ?? '${res.errorCode}', apiKey: apiKey)}',
+        );
       }
+    } catch (e) {
       dlog(
-        'download start: ${job.title} -> ${out.path}'
-        '${offset > 0 ? ' (resuming at $offset bytes)' : ''}',
+        'torbox delete error for webId=$webId: '
+        '${TorBoxClient.redact('$e', apiKey: apiKey)}',
       );
+    }
+  }
 
-      final headers = <String, dynamic>{'User-Agent': 'Mozilla/5.0 SMPico'};
-      if (offset > 0) headers['Range'] = 'bytes=$offset-';
-      final res = await _dio.get<ResponseBody>(
-        resolved,
-        cancelToken: job.cancelToken,
-        options: Options(
-          responseType: ResponseType.stream,
-          followRedirects: true,
-          headers: headers,
-        ),
-      );
-      final status = res.statusCode ?? 0;
-      var append = false;
-      if (offset > 0 && status == 206) {
-        append = true;
-        final m = RegExp(r'/(\d+)')
-            .firstMatch(res.headers.value('content-range') ?? '');
-        job.total = m != null ? int.parse(m.group(1)!) : 0;
-      } else {
-        if (offset > 0) {
-          if (status == 416 && _rangeSatisfies(res, offset)) {
-            await part.rename(out.path);
-            await _finish(job, out.path);
-            return;
-          }
-          offset = 0;
+  Future<String> _transferUrl(
+    DownloadJob job,
+    String downloadUrl, {
+    String? preferredFileName,
+    bool logUrl = true,
+  }) async {
+    if (logUrl) {
+      dlog('download resolved (${job.kind}): $downloadUrl');
+    } else {
+      dlog('download resolved (torbox): webId=${job.torboxId}');
+    }
+    job.fileName ??= _uniqueName(
+      job,
+      preferredFileName ?? _fileName(downloadUrl) ?? '${job.title}.bin',
+    );
+    _persist();
+    final out = File(p.join(job.targetDir.path, job.fileName!));
+    final part = File('${out.path}.part');
+    var offset = await part.exists() ? await part.length() : 0;
+    if (await out.exists()) {
+      // finished before the last shutdown; just needs bookkeeping
+      if (await part.exists()) await part.delete();
+      return out.path;
+    }
+    dlog(
+      'download start: ${job.title} -> ${out.path}'
+      '${offset > 0 ? ' (resuming at $offset bytes)' : ''}',
+    );
+
+    final headers = <String, dynamic>{'User-Agent': 'Mozilla/5.0 SMPico'};
+    if (offset > 0) headers['Range'] = 'bytes=$offset-';
+    final res = await _dio.get<ResponseBody>(
+      downloadUrl,
+      cancelToken: job.cancelToken,
+      options: Options(
+        responseType: ResponseType.stream,
+        followRedirects: true,
+        headers: headers,
+      ),
+    );
+    final status = res.statusCode ?? 0;
+    var append = false;
+    if (offset > 0 && status == 206) {
+      append = true;
+      final m = RegExp(r'/(\d+)')
+          .firstMatch(res.headers.value('content-range') ?? '');
+      job.total = m != null ? int.parse(m.group(1)!) : 0;
+    } else {
+      if (offset > 0) {
+        if (status == 416 && _rangeSatisfies(res, offset)) {
+          await part.rename(out.path);
+          return out.path;
         }
-        job.total =
-            int.tryParse(res.headers.value('content-length') ?? '') ?? 0;
+        offset = 0;
       }
+      job.total =
+          int.tryParse(res.headers.value('content-length') ?? '') ?? 0;
+    }
 
-      final raf = await part.open(
-        mode: append ? FileMode.append : FileMode.write,
-      );
-      var received = offset;
-      job.received = offset;
-      var lastNotify = 0;
+    final raf = await part.open(
+      mode: append ? FileMode.append : FileMode.write,
+    );
+    var received = offset;
+    job.received = offset;
+    var lastNotify = 0;
+    try {
       await for (final chunk in res.data!.stream) {
         await raf.writeFrom(chunk);
         received += chunk.length;
@@ -299,17 +482,66 @@ class Downloads extends ChangeNotifier {
           job._notify();
         }
       }
+    } finally {
       await raf.close();
-      if (job.total > 0 && received < job.total) {
-        throw StateError('incomplete download ($received/${job.total})');
+    }
+    if (job.total > 0 && received < job.total) {
+      throw StateError('incomplete download ($received/${job.total})');
+    }
+    await part.rename(out.path);
+    return out.path;
+  }
+
+  Future<void> _run(DownloadJob job) async {
+    job.state = 'downloading';
+    job._notify();
+    try {
+      final tb = await _tryTorBox(job);
+      if (tb != null) {
+        job.source = 'torbox';
+        job.torboxId = tb.webId;
+        job.fallbackReason = null;
+        job._notify();
+        try {
+          final outPath = await _transferUrl(
+            job,
+            tb.cdnUrl,
+            preferredFileName: tb.fileName,
+            logUrl: false,
+          );
+          await _cleanupTorBox(tb.webId, tb.apiKey);
+          await _finish(job, outPath);
+          return;
+        } catch (e) {
+          if (job.cancelToken.isCancelled) rethrow;
+          final safe = TorBoxClient.redact(
+            '$e',
+            apiKey: tb.apiKey,
+            downloadUrl: tb.cdnUrl,
+          );
+          dlog('torbox transfer failed, falling back to original: $safe');
+          job.fallbackReason = safe;
+          job.source = 'original';
+          job.fileName = null;
+          job.received = 0;
+          job.total = 0;
+          job.progress = 0;
+          job._notify();
+        }
       }
-      await part.rename(out.path);
-      await _finish(job, out.path);
+
+      job.source = 'original';
+      job._notify();
+      final resolved = await _resolveUrl(job);
+      if (resolved == null) throw Exception('could not resolve link');
+      final outPath = await _transferUrl(job, resolved);
+      await _finish(job, outPath);
       return;
     } catch (e) {
       job.state = 'failed';
-      job.error = '$e';
-      dlog('download FAILED: ${job.title}: $e');
+      final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
+      job.error = TorBoxClient.redact('$e', apiKey: apiKey);
+      dlog('download FAILED: ${job.title}: ${job.error}');
     }
     job._notify();
     notifyListeners();

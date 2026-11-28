@@ -336,6 +336,18 @@ class TranslationsZhCn with BaseTranslations<AppLocale, Translations> implements
 	@override String get libreTranslateAddressHint => 'LibreTranslate 服务器地址，例如 http://localhost:5000。留空则不使用';
 	@override String get showOriginal => '显示原文';
 	@override String get showTranslation => '显示英文翻译';
+	@override String get torbox => 'TorBox';
+	@override String get torboxEnabled => '使用 TorBox 加速下载';
+	@override String get torboxEnabledHint => '优先通过 TorBox 下载支持的网盘，遇到问题时自动回退到原始链接';
+	@override String get torboxApiKey => 'TorBox API 密钥';
+	@override String get torboxApiKeyHint => '可在 torbox.app/settings 获取密钥。绝不写入日志';
+	@override String get torboxTest => '测试';
+	@override String get torboxTesting => '测试中…';
+	@override String torboxKeyValid({required Object arg1}) => '有效，套餐 ${arg1}';
+	@override String get torboxKeyInvalid => '密钥无效';
+	@override String get torboxSourceTorBox => 'TorBox';
+	@override String get torboxSourceOriginal => '原始链接';
+	@override String torboxKeyPausedNotice({required Object arg1}) => 'TorBox 已暂停：${arg1}';
 }
 
 /// The flat map containing all translations for locale <zh-CN>.
@@ -642,6 +654,18 @@ extension on TranslationsZhCn {
 			'libreTranslateAddressHint' => 'LibreTranslate 服务器地址，例如 http://localhost:5000。留空则不使用',
 			'showOriginal' => '显示原文',
 			'showTranslation' => '显示英文翻译',
+			'torbox' => 'TorBox',
+			'torboxEnabled' => '使用 TorBox 加速下载',
+			'torboxEnabledHint' => '优先通过 TorBox 下载支持的网盘，遇到问题时自动回退到原始链接',
+			'torboxApiKey' => 'TorBox API 密钥',
+			'torboxApiKeyHint' => '可在 torbox.app/settings 获取密钥。绝不写入日志',
+			'torboxTest' => '测试',
+			'torboxTesting' => '测试中…',
+			'torboxKeyValid' => ({required Object arg1}) => '有效，套餐 ${arg1}',
+			'torboxKeyInvalid' => '密钥无效',
+			'torboxSourceTorBox' => 'TorBox',
+			'torboxSourceOriginal' => '原始链接',
+			'torboxKeyPausedNotice' => ({required Object arg1}) => 'TorBox 已暂停：${arg1}',
 			_ => null,
 		};
 	}

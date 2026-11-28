@@ -299,5 +299,17 @@
   "libreTranslateAddress": "Адрес LibreTranslate",
   "libreTranslateAddressHint": "Адрес сервера LibreTranslate, например http://localhost:5000. Оставьте пустым, чтобы не использовать",
   "showOriginal": "Показать оригинал",
-  "showTranslation": "Показать английский перевод"
+  "showTranslation": "Показать английский перевод",
+  "torbox": "TorBox",
+  "torboxEnabled": "Использовать TorBox для загрузок",
+  "torboxEnabledHint": "Сначала пробовать TorBox для поддерживаемых хостингов и переключаться на исходную ссылку при любой ошибке",
+  "torboxApiKey": "API-ключ TorBox",
+  "torboxApiKeyHint": "Получите ключ на torbox.app/settings. Не записывается в логи",
+  "torboxTest": "Проверить",
+  "torboxTesting": "Проверка…",
+  "torboxKeyValid": "Действителен, тариф {arg1}",
+  "torboxKeyInvalid": "Недействительный ключ",
+  "torboxSourceTorBox": "TorBox",
+  "torboxSourceOriginal": "Исходная ссылка",
+  "torboxKeyPausedNotice": "TorBox приостановлен: {arg1}"
 }
