@@ -524,7 +524,8 @@ class McpServer extends ChangeNotifier {
         return {'version': Catalog.instance.version};
       case 'game_download':
         final g = _findGame(a['id']);
-        final link = g.bestDownloadLink;
+        final cachedUrls = await _torboxCachedUrlsFor(g);
+        final link = g.bestDownloadLinkFor(cachedUrls: cachedUrls);
         if (link == null) {
           throw StateError('no usable download link for ${g.title}');
         }
@@ -695,6 +696,26 @@ class McpServer extends ChangeNotifier {
     final k = Packages.instance.installedKeys;
     return k.contains(Packages.norm(g.title)) ||
         k.contains(Packages.norm(g.sheetTitle));
+  }
+
+  Future<Set<String>> _torboxCachedUrlsFor(Game g) async {
+    final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
+    final enabled = Settings.instance.get<bool>('torbox_enabled', true);
+    if (apiKey.isEmpty ||
+        !enabled ||
+        Downloads.instance.torboxKeyNotice != null) {
+      return const {};
+    }
+    final urls = [
+      for (final l in g.links)
+        if (l.status == 'ok' && !l.isFolder && l.url.isNotEmpty) l.url,
+    ];
+    if (urls.isEmpty) return const {};
+    final res = await Downloads.instance.torbox.checkCached(
+      urls,
+      apiKey: apiKey,
+    );
+    return res.isOk && res.data != null ? res.data! : const {};
   }
 
   InstallOptions _options(Map<String, dynamic> a) {
