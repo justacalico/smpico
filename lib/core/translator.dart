@@ -8,9 +8,10 @@ import 'package:path/path.dart' as p;
 
 import 'log.dart';
 import 'paths.dart';
+import '../i18n.dart';
 import '../settings.dart';
 
-/// One free "translate to English" backend. Throws on any failure so the
+/// One free translation backend. Throws on any failure so the
 /// [Translator] can fall through to the next one.
 abstract class TranslationBackend {
   String get id;
@@ -18,7 +19,9 @@ abstract class TranslationBackend {
   /// Longest text (in characters) this backend accepts in one request.
   int get maxChunk;
 
-  Future<String> translate(String text);
+  /// Translate [text] into [target], an interface language code such as
+  /// `en`, `ru` or `zh-CN`; the source language is detected.
+  Future<String> translate(String text, String target);
 }
 
 Dio _newDio() => Dio(
@@ -49,10 +52,15 @@ class GoogleTranslateProvider implements TranslationBackend {
   int get maxChunk => 1500;
 
   @override
-  Future<String> translate(String text) async {
+  Future<String> translate(String text, String target) async {
     final r = await _dio.post<String>(
       'https://translate.googleapis.com/translate_a/single',
-      queryParameters: {'client': 'gtx', 'sl': 'auto', 'tl': 'en', 'dt': 't'},
+      queryParameters: {
+        'client': 'gtx',
+        'sl': 'auto',
+        'tl': target,
+        'dt': 't',
+      },
       data: {'q': text},
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
@@ -88,10 +96,10 @@ class MyMemoryProvider implements TranslationBackend {
   int get maxChunk => 240;
 
   @override
-  Future<String> translate(String text) async {
+  Future<String> translate(String text, String target) async {
     final r = await _dio.get<String>(
       'https://api.mymemory.translated.net/get',
-      queryParameters: {'q': text, 'langpair': 'autodetect|en'},
+      queryParameters: {'q': text, 'langpair': 'autodetect|$target'},
     );
     return parse(_asMap(r.data));
   }
@@ -121,15 +129,24 @@ class LibreTranslateProvider implements TranslationBackend {
   int get maxChunk => 2000;
 
   @override
-  Future<String> translate(String text) async {
+  Future<String> translate(String text, String target) async {
     final base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
     final r = await _dio.post<String>(
       '$base/translate',
-      data: {'q': text, 'source': 'auto', 'target': 'en', 'format': 'text'},
+      data: {
+        'q': text,
+        'source': 'auto',
+        'target': libreCode(target),
+        'format': 'text',
+      },
       options: Options(contentType: Headers.jsonContentType),
     );
     return parse(_asMap(r.data));
   }
+
+  /// LibreTranslate names Chinese plain `zh`, not `zh-CN`.
+  static String libreCode(String target) =>
+      target.startsWith('zh') ? 'zh' : target;
 
   static String parse(Map<String, dynamic> j) {
     final out = j['translatedText'];
@@ -165,11 +182,16 @@ List<String> chunkText(String text, int max) {
   return out;
 }
 
-/// Lazily translates text to English through a prioritised list of free
-/// providers, remembering every result on disk so each string is only ever
-/// fetched once.
+/// Lazily translates text into the interface language through a
+/// prioritised list of free providers, remembering every result on disk so
+/// each string is only ever fetched once per language.
 class Translator {
-  Translator({required this.providers, this.cacheFile, this.maxChunk = 1500});
+  Translator({
+    required this.providers,
+    this.cacheFile,
+    this.maxChunk = 1500,
+    this.target = _english,
+  });
 
   /// Providers in the order they should be tried; re-read on every call so
   /// settings changes apply immediately.
@@ -177,24 +199,50 @@ class Translator {
   File? cacheFile;
   final int maxChunk;
 
+  /// Language to translate into, re-read on every call so switching the
+  /// interface language applies immediately.
+  final String Function() target;
+
+  static String _english() => 'en';
+
+  /// The interface language, as a code the providers understand.
+  static String interfaceLanguage() => I18n.instance.lang.languageTag;
+
   final Map<String, String> _cache = {};
   final Map<String, Future<String?>> _inFlight = {};
   Future<void> _saving = Future.value();
 
   static final _letter = RegExp(r'\p{L}', unicode: true);
   static final _latin = RegExp(r'\p{Script=Latin}', unicode: true);
+  static final _cyrillic = RegExp(r'\p{Script=Cyrillic}', unicode: true);
+  static final _han = RegExp(r'\p{Script=Han}', unicode: true);
 
-  /// True when a meaningful share of the letters aren't Latin — the cheap
-  /// check that keeps already-English text off the network.
-  static bool needsTranslation(String text) {
+  static RegExp _scriptOf(String target) => switch (target.split('-').first) {
+    'ru' => _cyrillic,
+    'zh' => _han,
+    _ => _latin,
+  };
+
+  /// True when a meaningful share of the letters aren't in [target]'s
+  /// script: the cheap check that keeps text already in that language off
+  /// the network.
+  static bool needsTranslation(String text, [String target = 'en']) {
     final letters = _letter.allMatches(text).length;
     if (letters == 0) return false;
-    final foreign = letters - _latin.allMatches(text).length;
+    final foreign = letters - _scriptOf(target).allMatches(text).length;
     return foreign / letters > 0.3;
   }
 
+  /// Cache key. English keeps the bare text so caches written before other
+  /// target languages existed stay valid.
+  static String _key(String text, String target) =>
+      target == 'en' ? text : '$target|$text';
+
   /// The one wired to app settings and the on-disk cache.
-  static final Translator instance = Translator(providers: _fromSettings);
+  static final Translator instance = Translator(
+    providers: _fromSettings,
+    target: interfaceLanguage,
+  );
 
   static const providerIds = ['google', 'mymemory', 'libre'];
 
@@ -242,26 +290,31 @@ class Translator {
   Future<void> flush() => _saving;
 
   /// The translation if we already have it, without touching the network.
-  String? cached(String text) => needsTranslation(text) ? _cache[text] : text;
+  String? cached(String text) {
+    final to = target();
+    return needsTranslation(text, to) ? _cache[_key(text, to)] : text;
+  }
 
-  /// English for [text], or null when every provider failed. Text that's
-  /// already English comes back untouched.
+  /// [text] in the target language, or null when every provider failed.
+  /// Text already in that language comes back untouched.
   Future<String?> translate(String text) {
-    if (!needsTranslation(text)) return Future.value(text);
-    final hit = _cache[text];
+    final to = target();
+    if (!needsTranslation(text, to)) return Future.value(text);
+    final key = _key(text, to);
+    final hit = _cache[key];
     if (hit != null) return Future.value(hit);
-    return _inFlight[text] ??= _fetch(text).whenComplete(() {
+    return _inFlight[key] ??= _fetch(text, to, key).whenComplete(() {
       // block body: an arrow would return the removed future, and
       // whenComplete would then wait on itself forever
-      _inFlight.remove(text);
+      _inFlight.remove(key);
     });
   }
 
-  Future<String?> _fetch(String text) async {
+  Future<String?> _fetch(String text, String to, String key) async {
     for (final prov in providers()) {
       try {
-        final out = await _viaProvider(prov, text);
-        _cache[text] = out;
+        final out = await _viaProvider(prov, text, to);
+        _cache[key] = out;
         _save();
         return out;
       } catch (e) {
@@ -271,7 +324,11 @@ class Translator {
     return null;
   }
 
-  Future<String> _viaProvider(TranslationBackend prov, String text) async {
+  Future<String> _viaProvider(
+    TranslationBackend prov,
+    String text,
+    String to,
+  ) async {
     final pieces = chunkText(
       text,
       maxChunk < prov.maxChunk ? maxChunk : prov.maxChunk,
@@ -282,7 +339,7 @@ class Translator {
       final core = m.group(2)!;
       out.write(m.group(1));
       // providers can drop surrounding whitespace, so re-wrap it ourselves
-      out.write(core.isEmpty ? '' : await prov.translate(core));
+      out.write(core.isEmpty ? '' : await prov.translate(core, to));
       out.write(m.group(3));
     }
     return out.toString();

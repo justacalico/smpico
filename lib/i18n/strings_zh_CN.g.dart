@@ -325,8 +325,8 @@ class TranslationsZhCn with BaseTranslations<AppLocale, Translations> implements
 	@override String gameAlreadyInstalledReinstall({required Object arg1}) => '${arg1} 已安装在头显上。重新安装？';
 	@override String get reinstall => '重新安装';
 	@override String get translation => '翻译';
-	@override String get translateGamePagesToEnglish => '将游戏页面翻译为英文';
-	@override String get translateGamePagesToEnglishHint => '打开游戏时，会翻译其他语言的简介、标签、备注和链接名称。结果会缓存在本机';
+	@override String get translateGamePages => '翻译游戏页面';
+	@override String get translateGamePagesHint => '打开游戏时，会将其他语言的简介、标签、备注和链接名称翻译为界面语言。结果会缓存在本机';
 	@override String get translationService => '翻译服务';
 	@override String get translationServiceHint => '优先使用。其他服务作为备用';
 	@override String get translationGoogle => 'Google 翻译（非官方）';
@@ -335,7 +335,7 @@ class TranslationsZhCn with BaseTranslations<AppLocale, Translations> implements
 	@override String get libreTranslateAddress => 'LibreTranslate 地址';
 	@override String get libreTranslateAddressHint => 'LibreTranslate 服务器地址，例如 http://localhost:5000。留空则不使用';
 	@override String get showOriginal => '显示原文';
-	@override String get showTranslation => '显示英文翻译';
+	@override String get showTranslation => '显示翻译';
 	@override String get torbox => 'TorBox';
 	@override String get torboxEnabled => '使用 TorBox 加速下载';
 	@override String get torboxEnabledHint => '优先通过 TorBox 下载支持的网盘，遇到问题时自动回退到原始链接';
@@ -666,8 +666,8 @@ extension on TranslationsZhCn {
 			'gameAlreadyInstalledReinstall' => ({required Object arg1}) => '${arg1} 已安装在头显上。重新安装？',
 			'reinstall' => '重新安装',
 			'translation' => '翻译',
-			'translateGamePagesToEnglish' => '将游戏页面翻译为英文',
-			'translateGamePagesToEnglishHint' => '打开游戏时，会翻译其他语言的简介、标签、备注和链接名称。结果会缓存在本机',
+			'translateGamePages' => '翻译游戏页面',
+			'translateGamePagesHint' => '打开游戏时，会将其他语言的简介、标签、备注和链接名称翻译为界面语言。结果会缓存在本机',
 			'translationService' => '翻译服务',
 			'translationServiceHint' => '优先使用。其他服务作为备用',
 			'translationGoogle' => 'Google 翻译（非官方）',
@@ -676,7 +676,7 @@ extension on TranslationsZhCn {
 			'libreTranslateAddress' => 'LibreTranslate 地址',
 			'libreTranslateAddressHint' => 'LibreTranslate 服务器地址，例如 http://localhost:5000。留空则不使用',
 			'showOriginal' => '显示原文',
-			'showTranslation' => '显示英文翻译',
+			'showTranslation' => '显示翻译',
 			'torbox' => 'TorBox',
 			'torboxEnabled' => '使用 TorBox 加速下载',
 			'torboxEnabledHint' => '优先通过 TorBox 下载支持的网盘，遇到问题时自动回退到原始链接',

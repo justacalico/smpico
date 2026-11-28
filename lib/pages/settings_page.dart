@@ -172,8 +172,8 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           _section(t.translation),
           _switch(
-            t.translateGamePagesToEnglish,
-            t.translateGamePagesToEnglishHint,
+            t.translateGamePages,
+            t.translateGamePagesHint,
             'translate_enabled',
             true,
           ),

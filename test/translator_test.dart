@@ -10,11 +10,13 @@ class _Fake implements TranslationBackend {
   int get maxChunk => 100000;
   final String Function(String) fn;
   int calls = 0;
+  final targets = <String>[];
   _Fake(this.id, this.fn);
 
   @override
-  Future<String> translate(String text) async {
+  Future<String> translate(String text, String target) async {
     calls++;
+    targets.add(target);
     return fn(text);
   }
 }
@@ -44,6 +46,20 @@ void main() {
         ),
         isFalse,
       );
+    });
+  });
+
+  group('needsTranslation into other languages', () {
+    test('Russian target: Russian text stays, English and Chinese go', () {
+      expect(Translator.needsTranslation('это VR-симуляция', 'ru'), isFalse);
+      expect(Translator.needsTranslation('A shooter game', 'ru'), isTrue);
+      expect(Translator.needsTranslation('射击游戏', 'ru'), isTrue);
+    });
+
+    test('Chinese target: Chinese text stays, others go', () {
+      expect(Translator.needsTranslation('射击游戏', 'zh-CN'), isFalse);
+      expect(Translator.needsTranslation('Экшн', 'zh-CN'), isTrue);
+      expect(Translator.needsTranslation('A shooter game', 'zh-CN'), isTrue);
     });
   });
 
@@ -191,6 +207,30 @@ void main() {
       );
       await tr.load();
       expect(await tr.translate('Экшн'), 'A:Экшн');
+    });
+
+    test('translates into the target language and caches per language', () async {
+      var lang = 'ru';
+      final a = _Fake('a', (s) => 'A:$s');
+      final tr = Translator(
+        providers: () => [a],
+        cacheFile: cacheFile,
+        target: () => lang,
+      );
+      expect(await tr.translate('Экшн'), 'Экшн'); // already Russian
+      expect(await tr.translate('A shooter'), 'A:A shooter');
+      expect(a.targets, ['ru']);
+
+      lang = 'zh-CN';
+      expect(tr.cached('A shooter'), isNull); // the Russian one doesn't count
+      expect(await tr.translate('A shooter'), 'A:A shooter');
+      expect(await tr.translate('Экшн'), 'A:Экшн');
+      expect(a.targets, ['ru', 'zh-CN', 'zh-CN']);
+    });
+
+    test('libretranslate gets zh for Chinese', () {
+      expect(LibreTranslateProvider.libreCode('zh-CN'), 'zh');
+      expect(LibreTranslateProvider.libreCode('ru'), 'ru');
     });
 
     test('translates long text in chunks and rejoins them', () async {

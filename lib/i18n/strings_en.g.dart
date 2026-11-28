@@ -900,11 +900,11 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// en: 'Translation'
 	String get translation => 'Translation';
 
-	/// en: 'Translate game pages to English'
-	String get translateGamePagesToEnglish => 'Translate game pages to English';
+	/// en: 'Translate game pages'
+	String get translateGamePages => 'Translate game pages';
 
-	/// en: 'Descriptions, tags, notes and link names in other languages are translated when you open a game. Results are cached on this PC'
-	String get translateGamePagesToEnglishHint => 'Descriptions, tags, notes and link names in other languages are translated when you open a game. Results are cached on this PC';
+	/// en: 'Descriptions, tags, notes and link names in other languages are translated into the interface language when you open a game. Results are cached on this PC'
+	String get translateGamePagesHint => 'Descriptions, tags, notes and link names in other languages are translated into the interface language when you open a game. Results are cached on this PC';
 
 	/// en: 'Translation service'
 	String get translationService => 'Translation service';
@@ -930,8 +930,8 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// en: 'Show original text'
 	String get showOriginal => 'Show original text';
 
-	/// en: 'Show English translation'
-	String get showTranslation => 'Show English translation';
+	/// en: 'Show translation'
+	String get showTranslation => 'Show translation';
 
 	/// en: 'TorBox'
 	String get torbox => 'TorBox';
@@ -1332,8 +1332,8 @@ extension on Translations {
 			'gameAlreadyInstalledReinstall' => ({required Object arg1}) => '${arg1} is already installed on the headset. Reinstall it?',
 			'reinstall' => 'Reinstall',
 			'translation' => 'Translation',
-			'translateGamePagesToEnglish' => 'Translate game pages to English',
-			'translateGamePagesToEnglishHint' => 'Descriptions, tags, notes and link names in other languages are translated when you open a game. Results are cached on this PC',
+			'translateGamePages' => 'Translate game pages',
+			'translateGamePagesHint' => 'Descriptions, tags, notes and link names in other languages are translated into the interface language when you open a game. Results are cached on this PC',
 			'translationService' => 'Translation service',
 			'translationServiceHint' => 'Tried first. The other services are used as a fallback',
 			'translationGoogle' => 'Google Translate (unofficial)',
@@ -1342,7 +1342,7 @@ extension on Translations {
 			'libreTranslateAddress' => 'LibreTranslate address',
 			'libreTranslateAddressHint' => 'Address of a LibreTranslate server, e.g. http://localhost:5000. Leave empty to skip it',
 			'showOriginal' => 'Show original text',
-			'showTranslation' => 'Show English translation',
+			'showTranslation' => 'Show translation',
 			'torbox' => 'TorBox',
 			'torboxEnabled' => 'Use TorBox for downloads',
 			'torboxEnabledHint' => 'Try TorBox first for supported hosters and fall back to the original link on any issue',

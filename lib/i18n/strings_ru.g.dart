@@ -328,8 +328,8 @@ class TranslationsRu with BaseTranslations<AppLocale, Translations> implements T
 	@override String gameAlreadyInstalledReinstall({required Object arg1}) => '${arg1} уже установлена на шлеме. Переустановить?';
 	@override String get reinstall => 'Переустановить';
 	@override String get translation => 'Перевод';
-	@override String get translateGamePagesToEnglish => 'Переводить страницы игр на английский';
-	@override String get translateGamePagesToEnglishHint => 'Описания, теги, заметки и названия ссылок на других языках переводятся при открытии игры. Результаты кэшируются на этом ПК';
+	@override String get translateGamePages => 'Переводить страницы игр';
+	@override String get translateGamePagesHint => 'Описания, теги, заметки и названия ссылок на других языках переводятся на язык интерфейса при открытии игры. Результаты кэшируются на этом ПК';
 	@override String get translationService => 'Сервис перевода';
 	@override String get translationServiceHint => 'Пробуется первым. Остальные сервисы используются как запасные';
 	@override String get translationGoogle => 'Google Translate (неофициальный)';
@@ -338,7 +338,7 @@ class TranslationsRu with BaseTranslations<AppLocale, Translations> implements T
 	@override String get libreTranslateAddress => 'Адрес LibreTranslate';
 	@override String get libreTranslateAddressHint => 'Адрес сервера LibreTranslate, например http://localhost:5000. Оставьте пустым, чтобы не использовать';
 	@override String get showOriginal => 'Показать оригинал';
-	@override String get showTranslation => 'Показать английский перевод';
+	@override String get showTranslation => 'Показать перевод';
 	@override String get torbox => 'TorBox';
 	@override String get torboxEnabled => 'Использовать TorBox для загрузок';
 	@override String get torboxEnabledHint => 'Сначала пробовать TorBox для поддерживаемых хостингов и переключаться на исходную ссылку при любой ошибке';
@@ -669,8 +669,8 @@ extension on TranslationsRu {
 			'gameAlreadyInstalledReinstall' => ({required Object arg1}) => '${arg1} уже установлена на шлеме. Переустановить?',
 			'reinstall' => 'Переустановить',
 			'translation' => 'Перевод',
-			'translateGamePagesToEnglish' => 'Переводить страницы игр на английский',
-			'translateGamePagesToEnglishHint' => 'Описания, теги, заметки и названия ссылок на других языках переводятся при открытии игры. Результаты кэшируются на этом ПК',
+			'translateGamePages' => 'Переводить страницы игр',
+			'translateGamePagesHint' => 'Описания, теги, заметки и названия ссылок на других языках переводятся на язык интерфейса при открытии игры. Результаты кэшируются на этом ПК',
 			'translationService' => 'Сервис перевода',
 			'translationServiceHint' => 'Пробуется первым. Остальные сервисы используются как запасные',
 			'translationGoogle' => 'Google Translate (неофициальный)',
@@ -679,7 +679,7 @@ extension on TranslationsRu {
 			'libreTranslateAddress' => 'Адрес LibreTranslate',
 			'libreTranslateAddressHint' => 'Адрес сервера LibreTranslate, например http://localhost:5000. Оставьте пустым, чтобы не использовать',
 			'showOriginal' => 'Показать оригинал',
-			'showTranslation' => 'Показать английский перевод',
+			'showTranslation' => 'Показать перевод',
 			'torbox' => 'TorBox',
 			'torboxEnabled' => 'Использовать TorBox для загрузок',
 			'torboxEnabledHint' => 'Сначала пробовать TorBox для поддерживаемых хостингов и переключаться на исходную ссылку при любой ошибке',
