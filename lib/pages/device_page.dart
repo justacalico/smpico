@@ -11,6 +11,32 @@ import '../i18n.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
+String headsetImageAsset(DeviceInfo d) {
+  final m = '${d.model} ${d.product}'.toLowerCase();
+  final compact = m.replaceAll(RegExp(r'[^a-z0-9]'), '');
+  if (compact.contains('neo2') || compact.contains('a7b10')) {
+    if (compact.contains('eye') ||
+        compact.contains('pro') ||
+        compact.contains('a7b10')) {
+      return 'assets/icons/neo2eye.png';
+    }
+    return 'assets/icons/neo2.png';
+  }
+  if (compact.contains('neo3') || compact.contains('a7h10')) {
+    return 'assets/icons/neo3.png';
+  }
+  if (compact.contains('ultra')) return 'assets/icons/p4u.png';
+  if (compact.contains('4e') || compact.contains('enterprise')) {
+    return 'assets/icons/p4e.png';
+  }
+  if (compact.contains('pico4') ||
+      compact.contains('p4') ||
+      compact.contains('phoenix')) {
+    return 'assets/icons/p4.png';
+  }
+  return 'assets/icons/unknown headset.png';
+}
+
 class DevicePage extends StatefulWidget {
   const DevicePage({super.key});
 
@@ -31,18 +57,6 @@ class _DevicePageState extends State<DevicePage> {
   void dispose() {
     Devices.instance.removeListener(_onChange);
     super.dispose();
-  }
-
-  String _headsetImage(DeviceInfo d) {
-    final m = d.model.toLowerCase();
-    if (m.contains('ultra')) return 'assets/icons/p4u.png';
-    if (m.contains('4e') || m.contains('enterprise')) {
-      return 'assets/icons/p4e.png';
-    }
-    if (m.contains('pico') || m.contains('p4') || m.contains('phoenix')) {
-      return 'assets/icons/p4.png';
-    }
-    return 'assets/icons/unknown headset.png';
   }
 
   Future<void> _screenshot() async {
@@ -98,7 +112,7 @@ class _DevicePageState extends State<DevicePage> {
                               child: Column(
                                 children: [
                                   Image.asset(
-                                    _headsetImage(d),
+                                    headsetImageAsset(d),
                                     height: 150,
                                     errorBuilder: (_, _, _) =>
                                         const Icon(Icons.headset, size: 90),
