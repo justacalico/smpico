@@ -10,6 +10,7 @@ import 'core/devices.dart';
 import 'core/catalog.dart';
 import 'core/downloads.dart';
 import 'core/mcp_server.dart';
+import 'core/translator.dart';
 import 'core/updater.dart';
 
 Future<void> main() async {
@@ -36,6 +37,7 @@ Future<void> main() async {
   Catalog.instance.init();
   Downloads.instance.init();
   McpServer.instance.init();
+  Translator.instance.init();
   Updater.instance.init();
   if (Settings.instance.get('check_updates', true)) {
     Updater.instance.check();

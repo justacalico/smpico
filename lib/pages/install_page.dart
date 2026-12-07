@@ -9,7 +9,9 @@ import '../core/installer.dart';
 import '../i18n.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/download_widgets.dart';
 import '../widgets/install_options.dart';
+import '../widgets/torbox_widgets.dart';
 
 class InstallPage extends StatefulWidget {
   const InstallPage({super.key});
@@ -70,6 +72,7 @@ class _InstallPageState extends State<InstallPage> {
     final dlJobs = Downloads.instance.jobs
         .where((j) => j.chained == null)
         .toList();
+    final keyNotice = Downloads.instance.torboxKeyNotice;
     return Container(
       color: EZColors.page,
       padding: const EdgeInsets.all(12),
@@ -206,50 +209,61 @@ class _InstallPageState extends State<InstallPage> {
                 ),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: dlJobs.isEmpty && jobs.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 56,
-                            height: 56,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF26301A),
-                              borderRadius: BorderRadius.circular(22),
-                            ),
-                            child: Icon(
-                              Icons.download,
-                              color: EZColors.accent,
-                              size: 26,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            connected
-                                ? t.dropAnAPKArchiveOrFolderHere
-                                : t.connectAHeadsetToInstall,
-                            style: const TextStyle(
-                              color: EZColors.textBright,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            t.dropFilesAnywhereOnThisPage,
-                            style: EZText.hint,
-                          ),
-                        ],
-                      ),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.all(10),
-                      itemCount: dlJobs.length + jobs.length,
-                      itemBuilder: (_, i) => i < dlJobs.length
-                          ? _DownloadCard(dlJobs[i])
-                          : _JobCard(jobs[i - dlJobs.length]),
+              child: Column(
+                children: [
+                  if (keyNotice != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+                      child: TorBoxKeyNoticeBanner(notice: keyNotice),
                     ),
+                  Expanded(
+                    child: dlJobs.isEmpty && jobs.isEmpty
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 56,
+                                  height: 56,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF26301A),
+                                    borderRadius: BorderRadius.circular(22),
+                                  ),
+                                  child: Icon(
+                                    Icons.download,
+                                    color: EZColors.accent,
+                                    size: 26,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  connected
+                                      ? t.dropAnAPKArchiveOrFolderHere
+                                      : t.connectAHeadsetToInstall,
+                                  style: const TextStyle(
+                                    color: EZColors.textBright,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  t.dropFilesAnywhereOnThisPage,
+                                  style: EZText.hint,
+                                ),
+                              ],
+                            ),
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.all(10),
+                            itemCount: dlJobs.length + jobs.length,
+                            itemBuilder: (_, i) => i < dlJobs.length
+                                ? _DownloadCard(dlJobs[i])
+                                : _JobCard(jobs[i - dlJobs.length]),
+                          ),
+                  ),
+                ],
+              ),
             ),
           );
           if (narrow) {
@@ -475,137 +489,103 @@ class _JobCardState extends State<_JobCard> {
   }
 }
 
-class _DownloadCard extends StatefulWidget {
+class _DownloadCard extends StatelessWidget {
   final DownloadJob job;
   const _DownloadCard(this.job);
 
   @override
-  State<_DownloadCard> createState() => _DownloadCardState();
-}
-
-class _DownloadCardState extends State<_DownloadCard> {
-  @override
-  void initState() {
-    super.initState();
-    widget.job.addListener(_r);
-  }
-
-  @override
-  void didUpdateWidget(_DownloadCard old) {
-    super.didUpdateWidget(old);
-    if (old.job != widget.job) {
-      old.job.removeListener(_r);
-      widget.job.addListener(_r);
-    }
-  }
-
-  void _r() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  void dispose() {
-    widget.job.removeListener(_r);
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final j = widget.job;
-    final active =
-        j.state == 'waiting' ||
-        j.state == 'downloading' ||
-        j.state == 'unpacking';
-    final stateText = switch (j.state) {
-      'downloading' => t.downloading,
-      'unpacking' => t.unpacking,
-      'done' => t.successful,
-      'failed' => t.error,
-      _ => t.waiting,
-    };
-    final stateColor = switch (j.state) {
-      'done' => EZColors.ok,
-      'failed' => EZColors.bad,
-      'waiting' => EZColors.textDim,
-      _ => EZColors.warn,
-    };
-    final subtitle =
-        j.error ??
-        (j.state == 'downloading'
-            ? '${fmtBytes(j.received)} / ${j.total > 0 ? fmtBytes(j.total) : '?'}'
-            : (j.outPath ?? j.url));
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: cardDecoration(),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.cloud_download,
-                  size: 18,
-                  color: EZColors.textDim,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        j.title,
-                        style: EZText.title,
-                        overflow: TextOverflow.ellipsis,
+    return ListenableBuilder(
+      listenable: job,
+      builder: (context, _) {
+        final j = job;
+        final isTorBoxFetching = j.state == DownloadState.torboxFetching;
+        return Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          decoration: cardDecoration(),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.cloud_download,
+                      size: 18,
+                      color: EZColors.textDim,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  j.title,
+                                  style: EZText.title,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              DownloadSourceBadge(
+                                source: j.source,
+                                fontSize: 10,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            downloadSubtitle(j),
+                            style: EZText.hint.copyWith(
+                              color: j.state == DownloadState.failed
+                                  ? EZColors.bad
+                                  : null,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (j.fallbackReason != null &&
+                              j.fallbackReason!.isNotEmpty)
+                            TorBoxFallbackNote(
+                              reason: j.fallbackReason!,
+                              fontSize: 11,
+                            ),
+                        ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        style: EZText.hint.copyWith(
-                          color: j.state == 'failed' ? EZColors.bad : null,
-                        ),
-                        overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      downloadStateText(j),
+                      style: TextStyle(
+                        color: downloadStateColor(j, activeColor: EZColors.warn),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
                       ),
-                    ],
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(width: 8),
+                    DownloadJobActions(j, iconSize: 26),
+                  ],
+                ),
+              ),
+              if (isTorBoxFetching)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: EZButton(
+                      t.torboxDownloadOriginalInstead,
+                      height: 26,
+                      onPressed: () => Downloads.instance.switchToOriginal(j),
+                    ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Text(
-                  stateText,
-                  style: TextStyle(
-                    color: stateColor,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(width: 8),
-                if (active)
-                  EZIconButton(
-                    Icons.close,
-                    tooltip: t.cancel,
-                    size: 26,
-                    onPressed: () => Downloads.instance.cancel(j),
-                  )
-                else
-                  EZIconButton(
-                    Icons.close,
-                    tooltip: t.remove,
-                    size: 26,
-                    onPressed: () => Downloads.instance.remove(j),
-                  ),
-              ],
-            ),
+              if (j.state.isUnfinished) DownloadProgressBar(j),
+            ],
           ),
-          if (active)
-            LinearProgressIndicator(
-              value: j.progress > 0 ? j.progress : null,
-              minHeight: 3,
-              backgroundColor: const Color(0xFF2C2C2C),
-              valueColor: AlwaysStoppedAnimation(EZColors.accent),
-            ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

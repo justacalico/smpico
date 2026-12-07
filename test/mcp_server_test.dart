@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:smpico/core/downloads.dart';
 import 'package:smpico/core/mcp_server.dart';
 import 'package:smpico/settings.dart';
 
@@ -64,13 +65,8 @@ void main() {
   });
 
   test('tools/list exposes the tool set', () async {
-    final res = await post({
-      'jsonrpc': '2.0',
-      'id': 2,
-      'method': 'tools/list',
-    });
-    final body =
-        jsonDecode(await res.transform(utf8.decoder).join()) as Map;
+    final res = await post({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'});
+    final body = jsonDecode(await res.transform(utf8.decoder).join()) as Map;
     final tools = body['result']['tools'] as List;
     final names = tools.map((t) => t['name']).toSet();
     for (final n in [
@@ -89,14 +85,106 @@ void main() {
       'jsonrpc': '2.0',
       'id': 3,
       'method': 'tools/call',
-      'params': {
-        'name': 'no_such_tool',
-        'arguments': {},
-      },
+      'params': {'name': 'no_such_tool', 'arguments': {}},
     });
-    final body =
-        jsonDecode(await res.transform(utf8.decoder).join()) as Map;
+    final body = jsonDecode(await res.transform(utf8.decoder).join()) as Map;
     expect(body['result']['isError'], true);
     expect(body['result']['content'][0]['type'], 'text');
+  });
+
+  Future<int> raw({
+    Map<String, String> headers = const {},
+    ContentType? type,
+  }) async {
+    final req = await http.postUrl(Uri.parse(base));
+    req.headers.contentType = type ?? ContentType.json;
+    headers.forEach(req.headers.set);
+    req.write(jsonEncode({'jsonrpc': '2.0', 'id': 9, 'method': 'ping'}));
+    final res = await req.close();
+    await res.drain<void>();
+    return res.statusCode;
+  }
+
+  test('same-origin browser requests are allowed', () async {
+    expect(
+      await raw(
+        headers: {'origin': 'http://127.0.0.1:${McpServer.instance.port}'},
+      ),
+      200,
+    );
+  });
+
+  test('foreign Origin is rejected', () async {
+    expect(await raw(headers: {'origin': 'https://evil.example'}), 403);
+  });
+
+  test('DNS-rebinding Host is rejected', () async {
+    expect(
+      await raw(headers: {'host': 'evil.example:${McpServer.instance.port}'}),
+      403,
+    );
+  });
+
+  test('non-JSON content type is rejected', () async {
+    expect(await raw(type: ContentType.text), 415);
+  });
+
+  test('downloads_list reports source for every job and torbox object during TorBox fetch', () async {
+    final origJob = DownloadJob(
+      'mcp-orig-1',
+      'Original Game',
+      'https://example.com/orig.zip',
+      'direct',
+      Directory.systemTemp,
+    )
+      ..state = DownloadState.downloading
+      ..source = 'original'
+      ..progress = 0.5;
+
+    final fetchJob = DownloadJob(
+      'mcp-tb-2',
+      'TorBox Game',
+      'https://example.com/tb.zip',
+      'gdrive',
+      Directory.systemTemp,
+    )
+      ..state = DownloadState.torboxFetching
+      ..source = 'torbox'
+      ..torboxStage = 'stalled'
+      ..torboxProgress = 0.35
+      ..torboxSpeed = 512000
+      ..torboxEta = 90;
+
+    Downloads.instance.jobs.addAll([origJob, fetchJob]);
+    try {
+      final res = await post({
+        'jsonrpc': '2.0',
+        'id': 20,
+        'method': 'tools/call',
+        'params': {'name': 'downloads_list', 'arguments': {}},
+      });
+      expect(res.statusCode, 200);
+      final body = jsonDecode(await res.transform(utf8.decoder).join()) as Map;
+      final payload =
+          jsonDecode(body['result']['content'][0]['text'] as String) as Map;
+      final jobs = (payload['jobs'] as List).cast<Map>();
+
+      final jOrig = jobs.firstWhere((j) => j['id'] == 'mcp-orig-1');
+      expect(jOrig['source'], 'original');
+      expect(jOrig.containsKey('torbox'), isFalse);
+
+      final jTb = jobs.firstWhere((j) => j['id'] == 'mcp-tb-2');
+      expect(jTb['source'], 'torbox');
+      expect(jTb['state'], 'torbox_fetching');
+      expect(jTb['torbox'], {
+        'stage': 'stalled',
+        'progress': 0.35,
+        'speed': 512000,
+        'eta': 90,
+      });
+    } finally {
+      Downloads.instance.jobs.remove(origJob);
+      Downloads.instance.jobs.remove(fetchJob);
+    }
   });
 }

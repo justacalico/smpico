@@ -254,9 +254,15 @@ void _showNotifications(BuildContext context) {
               ))
                 _notifRow(
                   Icons.cloud_download,
-                  j.state == 'failed' ? EZColors.bad : EZColors.accent,
+                  j.state == DownloadState.failed
+                      ? EZColors.bad
+                      : EZColors.accent,
                   j.title,
-                  j.error ?? j.state,
+                  j.state == DownloadState.torboxFetching
+                      ? (j.torboxStage == 'stalled'
+                            ? t.torboxStalled
+                            : t.torboxFetching)
+                      : (j.error ?? j.state.wireName),
                 ),
               for (final j in Installer.instance.jobs)
                 _notifRow(

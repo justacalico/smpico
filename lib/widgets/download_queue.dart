@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../core/devices.dart';
 import '../core/downloads.dart';
 import '../i18n.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'download_widgets.dart';
+import 'torbox_widgets.dart';
 
 /// Sidebar button that opens the download queue flyout beside it.
 class DownloadQueueButton extends StatefulWidget {
@@ -90,12 +91,7 @@ class _DownloadQueueButtonState extends State<DownloadQueueButton>
       listenable: Downloads.instance,
       builder: (context, _) {
         final active = Downloads.instance.jobs
-            .where(
-              (j) =>
-                  j.state == 'waiting' ||
-                  j.state == 'downloading' ||
-                  j.state == 'unpacking',
-            )
+            .where((j) => j.state.isActive)
             .length;
         final icon = Stack(
           clipBehavior: Clip.none,
@@ -247,6 +243,7 @@ class _QueueFlyout extends StatelessWidget {
           listenable: Downloads.instance,
           builder: (ctx, _) {
             final jobs = Downloads.instance.jobs;
+            final keyNotice = Downloads.instance.torboxKeyNotice;
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -262,6 +259,11 @@ class _QueueFlyout extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (keyNotice != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                    child: TorBoxKeyNoticeBanner(notice: keyNotice),
+                  ),
                 if (jobs.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(
@@ -290,137 +292,94 @@ class _QueueFlyout extends StatelessWidget {
   }
 }
 
-class _QueueJobRow extends StatefulWidget {
+class _QueueJobRow extends StatelessWidget {
   final DownloadJob job;
   const _QueueJobRow(this.job);
 
   @override
-  State<_QueueJobRow> createState() => _QueueJobRowState();
-}
-
-class _QueueJobRowState extends State<_QueueJobRow> {
-  @override
-  void initState() {
-    super.initState();
-    widget.job.addListener(_r);
-  }
-
-  @override
-  void didUpdateWidget(_QueueJobRow old) {
-    super.didUpdateWidget(old);
-    if (old.job != widget.job) {
-      old.job.removeListener(_r);
-      widget.job.addListener(_r);
-    }
-  }
-
-  void _r() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  void dispose() {
-    widget.job.removeListener(_r);
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final j = widget.job;
-    final active =
-        j.state == 'waiting' ||
-        j.state == 'downloading' ||
-        j.state == 'unpacking';
-    final stateText = switch (j.state) {
-      'downloading' => t.downloading,
-      'unpacking' => t.unpacking,
-      'done' => t.successful,
-      'failed' => t.error,
-      _ => t.waiting,
-    };
-    final subtitle =
-        j.error ??
-        (j.state == 'downloading'
-            ? '${fmtBytes(j.received)} / ${j.total > 0 ? fmtBytes(j.total) : '?'}'
-            : (j.outPath ?? j.url));
-    final stateColor = switch (j.state) {
-      'done' => EZColors.ok,
-      'failed' => EZColors.bad,
-      'waiting' => EZColors.textDim,
-      _ => EZColors.accent,
-    };
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.all(10),
-      decoration: cardDecoration(radius: 10),
-      child: Column(
-        children: [
-          Row(
+    return ListenableBuilder(
+      listenable: job,
+      builder: (context, _) {
+        final j = job;
+        final isTorBoxFetching = j.state == DownloadState.torboxFetching;
+        return Container(
+          margin: const EdgeInsets.only(bottom: 6),
+          padding: const EdgeInsets.all(10),
+          decoration: cardDecoration(radius: 10),
+          child: Column(
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      j.title,
-                      style: const TextStyle(
-                        color: EZColors.textBright,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      overflow: TextOverflow.ellipsis,
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                j.title,
+                                style: const TextStyle(
+                                  color: EZColors.textBright,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            DownloadSourceBadge(source: j.source),
+                          ],
+                        ),
+                        Text(
+                          downloadSubtitle(j),
+                          style: EZText.hint.copyWith(
+                            color: j.state == DownloadState.failed
+                                ? EZColors.bad
+                                : null,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (j.fallbackReason != null &&
+                            j.fallbackReason!.isNotEmpty)
+                          TorBoxFallbackNote(reason: j.fallbackReason!),
+                      ],
                     ),
-                    Text(
-                      subtitle,
-                      style: EZText.hint.copyWith(
-                        color: j.state == 'failed' ? EZColors.bad : null,
-                      ),
-                      overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    downloadStateText(j),
+                    style: TextStyle(
+                      color: downloadStateColor(j),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
                     ),
-                  ],
-                ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(width: 6),
+                  DownloadJobActions(j, iconSize: 24),
+                ],
               ),
-              const SizedBox(width: 10),
-              Text(
-                stateText,
-                style: TextStyle(
-                  color: stateColor,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+              if (isTorBoxFetching) ...[
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: EZButton(
+                    t.torboxDownloadOriginalInstead,
+                    height: 24,
+                    onPressed: () => Downloads.instance.switchToOriginal(j),
+                  ),
                 ),
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(width: 6),
-              if (active)
-                EZIconButton(
-                  Icons.close,
-                  tooltip: t.cancel,
-                  size: 24,
-                  onPressed: () => Downloads.instance.cancel(j),
-                )
-              else
-                EZIconButton(
-                  Icons.close,
-                  tooltip: t.remove,
-                  size: 24,
-                  onPressed: () => Downloads.instance.remove(j),
-                ),
+              ],
+              if (j.state.isUnfinished) ...[
+                const SizedBox(height: 8),
+                DownloadProgressBar(j, rounded: true),
+              ],
             ],
           ),
-          if (active) ...[
-            const SizedBox(height: 8),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(2),
-              child: LinearProgressIndicator(
-                value: j.progress > 0 ? j.progress : null,
-                minHeight: 3,
-                backgroundColor: const Color(0xFF2C2C2C),
-                valueColor: AlwaysStoppedAnimation(EZColors.accent),
-              ),
-            ),
-          ],
-        ],
-      ),
+        );
+      },
     );
   }
 }

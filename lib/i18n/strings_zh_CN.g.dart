@@ -324,6 +324,53 @@ class TranslationsZhCn with BaseTranslations<AppLocale, Translations> implements
 	@override String get alreadyInstalled => '已安装';
 	@override String gameAlreadyInstalledReinstall({required Object arg1}) => '${arg1} 已安装在头显上。重新安装？';
 	@override String get reinstall => '重新安装';
+	@override String get translation => '翻译';
+	@override String get translateGamePages => '翻译游戏页面';
+	@override String get translateGamePagesHint => '打开游戏时，会将其他语言的简介、标签、备注和链接名称翻译为界面语言。结果会缓存在本机';
+	@override String get translationService => '翻译服务';
+	@override String get translationServiceHint => '优先使用。其他服务作为备用';
+	@override String get translationGoogle => 'Google 翻译（非官方）';
+	@override String get translationMyMemory => 'MyMemory';
+	@override String get translationLibre => 'LibreTranslate（自建服务器）';
+	@override String get libreTranslateAddress => 'LibreTranslate 地址';
+	@override String get libreTranslateAddressHint => 'LibreTranslate 服务器地址，例如 http://localhost:5000。留空则不使用';
+	@override String get showOriginal => '显示原文';
+	@override String get showTranslation => '显示翻译';
+	@override String get torbox => 'TorBox';
+	@override String get torboxEnabled => '使用 TorBox 加速下载';
+	@override String get torboxEnabledHint => '优先通过 TorBox 下载支持的网盘，遇到问题时自动回退到原始链接';
+	@override String get torboxExperimentalNote => '实验性功能，默认关闭：TorBox 目前无法处理这些网盘。等他们修复支持后再开启。';
+	@override String get torboxApiKey => 'TorBox API 密钥';
+	@override String get torboxApiKeyHint => '可在 torbox.app/settings 获取密钥。绝不写入日志';
+	@override String get torboxTest => '测试';
+	@override String get torboxTesting => '测试中…';
+	@override String torboxKeyValid({required Object arg1}) => '有效，套餐 ${arg1}';
+	@override String get torboxKeyInvalid => '密钥无效';
+	@override String get torboxSourceTorBox => 'TorBox';
+	@override String get torboxSourceOriginal => '原始链接';
+	@override String torboxKeyPausedNotice({required Object arg1}) => 'TorBox 已暂停：${arg1}';
+	@override String get torboxOnMiss => '未命中缓存时';
+	@override String get torboxOnMissHint => '选择等待 TorBox 拉取文件，或立即从原始链接下载';
+	@override String get torboxOnMissFetch => '使用 TorBox 拉取';
+	@override String get torboxOnMissOriginal => '从原始链接下载';
+	@override String get torboxFetching => 'TorBox 拉取中';
+	@override String get torboxStalled => '已停滞';
+	@override String get torboxDownloadOriginalInstead => '改用原始链接下载';
+	@override String torboxEta({required Object arg1}) => '预计 ${arg1}';
+	@override String torboxFallbackNotice({required Object arg1}) => 'TorBox 无法提供此文件（${arg1}），已改用原始链接';
+	@override String get copyLog => '复制错误和日志';
+	@override String get downloadReconnecting => '连接中断，正在重新连接…';
+	@override String get restartDownload => '立即重新连接（保留已下载的部分）';
+	@override String get downloadPaused => '已暂停';
+	@override String get pauseDownload => '暂停（保留已下载部分）';
+	@override String get resumeDownload => '继续';
+	@override String get removeDownloadTitle => '删除下载？';
+	@override String get removeDownloadBody => '这也会从磁盘删除已部分下载的文件。是否继续？';
+	@override String get dontAskAgain => '不再询问';
+	@override String get confirmRemoveDownload => '删除下载前询问';
+	@override String get confirmRemoveDownloadHint => '提醒删除未完成的下载会同时删除其部分文件';
+	@override String get logCopied => '错误和日志已复制到剪贴板';
+	@override String get retry => '重试';
 }
 
 /// The flat map containing all translations for locale <zh-CN>.
@@ -618,6 +665,53 @@ extension on TranslationsZhCn {
 			'alreadyInstalled' => '已安装',
 			'gameAlreadyInstalledReinstall' => ({required Object arg1}) => '${arg1} 已安装在头显上。重新安装？',
 			'reinstall' => '重新安装',
+			'translation' => '翻译',
+			'translateGamePages' => '翻译游戏页面',
+			'translateGamePagesHint' => '打开游戏时，会将其他语言的简介、标签、备注和链接名称翻译为界面语言。结果会缓存在本机',
+			'translationService' => '翻译服务',
+			'translationServiceHint' => '优先使用。其他服务作为备用',
+			'translationGoogle' => 'Google 翻译（非官方）',
+			'translationMyMemory' => 'MyMemory',
+			'translationLibre' => 'LibreTranslate（自建服务器）',
+			'libreTranslateAddress' => 'LibreTranslate 地址',
+			'libreTranslateAddressHint' => 'LibreTranslate 服务器地址，例如 http://localhost:5000。留空则不使用',
+			'showOriginal' => '显示原文',
+			'showTranslation' => '显示翻译',
+			'torbox' => 'TorBox',
+			'torboxEnabled' => '使用 TorBox 加速下载',
+			'torboxEnabledHint' => '优先通过 TorBox 下载支持的网盘，遇到问题时自动回退到原始链接',
+			'torboxExperimentalNote' => '实验性功能，默认关闭：TorBox 目前无法处理这些网盘。等他们修复支持后再开启。',
+			'torboxApiKey' => 'TorBox API 密钥',
+			'torboxApiKeyHint' => '可在 torbox.app/settings 获取密钥。绝不写入日志',
+			'torboxTest' => '测试',
+			'torboxTesting' => '测试中…',
+			'torboxKeyValid' => ({required Object arg1}) => '有效，套餐 ${arg1}',
+			'torboxKeyInvalid' => '密钥无效',
+			'torboxSourceTorBox' => 'TorBox',
+			'torboxSourceOriginal' => '原始链接',
+			'torboxKeyPausedNotice' => ({required Object arg1}) => 'TorBox 已暂停：${arg1}',
+			'torboxOnMiss' => '未命中缓存时',
+			'torboxOnMissHint' => '选择等待 TorBox 拉取文件，或立即从原始链接下载',
+			'torboxOnMissFetch' => '使用 TorBox 拉取',
+			'torboxOnMissOriginal' => '从原始链接下载',
+			'torboxFetching' => 'TorBox 拉取中',
+			'torboxStalled' => '已停滞',
+			'torboxDownloadOriginalInstead' => '改用原始链接下载',
+			'torboxEta' => ({required Object arg1}) => '预计 ${arg1}',
+			'torboxFallbackNotice' => ({required Object arg1}) => 'TorBox 无法提供此文件（${arg1}），已改用原始链接',
+			'copyLog' => '复制错误和日志',
+			'downloadReconnecting' => '连接中断，正在重新连接…',
+			'restartDownload' => '立即重新连接（保留已下载的部分）',
+			'downloadPaused' => '已暂停',
+			'pauseDownload' => '暂停（保留已下载部分）',
+			'resumeDownload' => '继续',
+			'removeDownloadTitle' => '删除下载？',
+			'removeDownloadBody' => '这也会从磁盘删除已部分下载的文件。是否继续？',
+			'dontAskAgain' => '不再询问',
+			'confirmRemoveDownload' => '删除下载前询问',
+			'confirmRemoveDownloadHint' => '提醒删除未完成的下载会同时删除其部分文件',
+			'logCopied' => '错误和日志已复制到剪贴板',
+			'retry' => '重试',
 			_ => null,
 		};
 	}

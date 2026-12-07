@@ -896,6 +896,147 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	/// en: 'Reinstall'
 	String get reinstall => 'Reinstall';
+
+	/// en: 'Translation'
+	String get translation => 'Translation';
+
+	/// en: 'Translate game pages'
+	String get translateGamePages => 'Translate game pages';
+
+	/// en: 'Descriptions, tags, notes and link names in other languages are translated into the interface language when you open a game. Results are cached on this PC'
+	String get translateGamePagesHint => 'Descriptions, tags, notes and link names in other languages are translated into the interface language when you open a game. Results are cached on this PC';
+
+	/// en: 'Translation service'
+	String get translationService => 'Translation service';
+
+	/// en: 'Tried first. The other services are used as a fallback'
+	String get translationServiceHint => 'Tried first. The other services are used as a fallback';
+
+	/// en: 'Google Translate (unofficial)'
+	String get translationGoogle => 'Google Translate (unofficial)';
+
+	/// en: 'MyMemory'
+	String get translationMyMemory => 'MyMemory';
+
+	/// en: 'LibreTranslate (your server)'
+	String get translationLibre => 'LibreTranslate (your server)';
+
+	/// en: 'LibreTranslate address'
+	String get libreTranslateAddress => 'LibreTranslate address';
+
+	/// en: 'Address of a LibreTranslate server, e.g. http://localhost:5000. Leave empty to skip it'
+	String get libreTranslateAddressHint => 'Address of a LibreTranslate server, e.g. http://localhost:5000. Leave empty to skip it';
+
+	/// en: 'Show original text'
+	String get showOriginal => 'Show original text';
+
+	/// en: 'Show translation'
+	String get showTranslation => 'Show translation';
+
+	/// en: 'TorBox'
+	String get torbox => 'TorBox';
+
+	/// en: 'Use TorBox for downloads'
+	String get torboxEnabled => 'Use TorBox for downloads';
+
+	/// en: 'Try TorBox first for supported hosters and fall back to the original link on any issue'
+	String get torboxEnabledHint => 'Try TorBox first for supported hosters and fall back to the original link on any issue';
+
+	/// en: 'Experimental, off by default: TorBox isn't delivering these hosters right now. Turn it back on once they fix it on their end.'
+	String get torboxExperimentalNote => 'Experimental, off by default: TorBox isn\'t delivering these hosters right now. Turn it back on once they fix it on their end.';
+
+	/// en: 'TorBox API key'
+	String get torboxApiKey => 'TorBox API key';
+
+	/// en: 'Get your key from torbox.app/settings. Never written to logs'
+	String get torboxApiKeyHint => 'Get your key from torbox.app/settings. Never written to logs';
+
+	/// en: 'Test'
+	String get torboxTest => 'Test';
+
+	/// en: 'Testing…'
+	String get torboxTesting => 'Testing…';
+
+	/// en: 'Valid, plan {arg1}'
+	String torboxKeyValid({required Object arg1}) => 'Valid, plan ${arg1}';
+
+	/// en: 'Invalid key'
+	String get torboxKeyInvalid => 'Invalid key';
+
+	/// en: 'TorBox'
+	String get torboxSourceTorBox => 'TorBox';
+
+	/// en: 'Original link'
+	String get torboxSourceOriginal => 'Original link';
+
+	/// en: 'TorBox paused: {arg1}'
+	String torboxKeyPausedNotice({required Object arg1}) => 'TorBox paused: ${arg1}';
+
+	/// en: 'On cache miss'
+	String get torboxOnMiss => 'On cache miss';
+
+	/// en: 'Wait for TorBox to fetch the file, or download from the original link right away'
+	String get torboxOnMissHint => 'Wait for TorBox to fetch the file, or download from the original link right away';
+
+	/// en: 'Fetch it with TorBox'
+	String get torboxOnMissFetch => 'Fetch it with TorBox';
+
+	/// en: 'Download from original link'
+	String get torboxOnMissOriginal => 'Download from original link';
+
+	/// en: 'TorBox fetch'
+	String get torboxFetching => 'TorBox fetch';
+
+	/// en: 'Stalled'
+	String get torboxStalled => 'Stalled';
+
+	/// en: 'Download from original link instead'
+	String get torboxDownloadOriginalInstead => 'Download from original link instead';
+
+	/// en: 'ETA {arg1}'
+	String torboxEta({required Object arg1}) => 'ETA ${arg1}';
+
+	/// en: 'TorBox couldn't deliver this file ({arg1}), so it's using the original link instead'
+	String torboxFallbackNotice({required Object arg1}) => 'TorBox couldn\'t deliver this file (${arg1}), so it\'s using the original link instead';
+
+	/// en: 'Copy error and log'
+	String get copyLog => 'Copy error and log';
+
+	/// en: 'Connection dropped, reconnecting…'
+	String get downloadReconnecting => 'Connection dropped, reconnecting…';
+
+	/// en: 'Reconnect now (keeps what is already downloaded)'
+	String get restartDownload => 'Reconnect now (keeps what is already downloaded)';
+
+	/// en: 'Paused'
+	String get downloadPaused => 'Paused';
+
+	/// en: 'Pause (keeps what is already downloaded)'
+	String get pauseDownload => 'Pause (keeps what is already downloaded)';
+
+	/// en: 'Resume'
+	String get resumeDownload => 'Resume';
+
+	/// en: 'Remove download?'
+	String get removeDownloadTitle => 'Remove download?';
+
+	/// en: 'This also deletes the partly downloaded file from your disk. Proceed?'
+	String get removeDownloadBody => 'This also deletes the partly downloaded file from your disk. Proceed?';
+
+	/// en: 'Don't ask again'
+	String get dontAskAgain => 'Don\'t ask again';
+
+	/// en: 'Ask before removing a download'
+	String get confirmRemoveDownload => 'Ask before removing a download';
+
+	/// en: 'Warn that removing an unfinished download deletes its partial file'
+	String get confirmRemoveDownloadHint => 'Warn that removing an unfinished download deletes its partial file';
+
+	/// en: 'Error and log copied to clipboard'
+	String get logCopied => 'Error and log copied to clipboard';
+
+	/// en: 'Retry'
+	String get retry => 'Retry';
 }
 
 /// The flat map containing all translations for locale <en>.
@@ -1190,6 +1331,53 @@ extension on Translations {
 			'alreadyInstalled' => 'Already installed',
 			'gameAlreadyInstalledReinstall' => ({required Object arg1}) => '${arg1} is already installed on the headset. Reinstall it?',
 			'reinstall' => 'Reinstall',
+			'translation' => 'Translation',
+			'translateGamePages' => 'Translate game pages',
+			'translateGamePagesHint' => 'Descriptions, tags, notes and link names in other languages are translated into the interface language when you open a game. Results are cached on this PC',
+			'translationService' => 'Translation service',
+			'translationServiceHint' => 'Tried first. The other services are used as a fallback',
+			'translationGoogle' => 'Google Translate (unofficial)',
+			'translationMyMemory' => 'MyMemory',
+			'translationLibre' => 'LibreTranslate (your server)',
+			'libreTranslateAddress' => 'LibreTranslate address',
+			'libreTranslateAddressHint' => 'Address of a LibreTranslate server, e.g. http://localhost:5000. Leave empty to skip it',
+			'showOriginal' => 'Show original text',
+			'showTranslation' => 'Show translation',
+			'torbox' => 'TorBox',
+			'torboxEnabled' => 'Use TorBox for downloads',
+			'torboxEnabledHint' => 'Try TorBox first for supported hosters and fall back to the original link on any issue',
+			'torboxExperimentalNote' => 'Experimental, off by default: TorBox isn\'t delivering these hosters right now. Turn it back on once they fix it on their end.',
+			'torboxApiKey' => 'TorBox API key',
+			'torboxApiKeyHint' => 'Get your key from torbox.app/settings. Never written to logs',
+			'torboxTest' => 'Test',
+			'torboxTesting' => 'Testing…',
+			'torboxKeyValid' => ({required Object arg1}) => 'Valid, plan ${arg1}',
+			'torboxKeyInvalid' => 'Invalid key',
+			'torboxSourceTorBox' => 'TorBox',
+			'torboxSourceOriginal' => 'Original link',
+			'torboxKeyPausedNotice' => ({required Object arg1}) => 'TorBox paused: ${arg1}',
+			'torboxOnMiss' => 'On cache miss',
+			'torboxOnMissHint' => 'Wait for TorBox to fetch the file, or download from the original link right away',
+			'torboxOnMissFetch' => 'Fetch it with TorBox',
+			'torboxOnMissOriginal' => 'Download from original link',
+			'torboxFetching' => 'TorBox fetch',
+			'torboxStalled' => 'Stalled',
+			'torboxDownloadOriginalInstead' => 'Download from original link instead',
+			'torboxEta' => ({required Object arg1}) => 'ETA ${arg1}',
+			'torboxFallbackNotice' => ({required Object arg1}) => 'TorBox couldn\'t deliver this file (${arg1}), so it\'s using the original link instead',
+			'copyLog' => 'Copy error and log',
+			'downloadReconnecting' => 'Connection dropped, reconnecting…',
+			'restartDownload' => 'Reconnect now (keeps what is already downloaded)',
+			'downloadPaused' => 'Paused',
+			'pauseDownload' => 'Pause (keeps what is already downloaded)',
+			'resumeDownload' => 'Resume',
+			'removeDownloadTitle' => 'Remove download?',
+			'removeDownloadBody' => 'This also deletes the partly downloaded file from your disk. Proceed?',
+			'dontAskAgain' => 'Don\'t ask again',
+			'confirmRemoveDownload' => 'Ask before removing a download',
+			'confirmRemoveDownloadHint' => 'Warn that removing an unfinished download deletes its partial file',
+			'logCopied' => 'Error and log copied to clipboard',
+			'retry' => 'Retry',
 			_ => null,
 		};
 	}

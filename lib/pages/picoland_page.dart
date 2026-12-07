@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -9,11 +10,13 @@ import '../core/downloads.dart';
 import '../core/installer.dart';
 import '../core/log.dart';
 import '../core/packages.dart';
+import '../core/translator.dart';
 import '../settings.dart';
 import '../i18n.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/install_options.dart';
+import '../widgets/translated_text.dart';
 
 class PicoLandPage extends StatefulWidget {
   const PicoLandPage({super.key});
@@ -561,10 +564,72 @@ class _GameCardState extends State<_GameCard> {
   }
 }
 
-class _GameDetails extends StatelessWidget {
+class _GameDetails extends StatefulWidget {
   final Game game;
   final VoidCallback onBack;
   const _GameDetails({required this.game, required this.onBack});
+
+  @override
+  State<_GameDetails> createState() => _GameDetailsState();
+}
+
+class _GameDetailsState extends State<_GameDetails> {
+  Set<String> _cachedUrls = const {};
+  bool _torboxConfigured = false;
+
+  bool _isTorBoxConfigured() {
+    final apiKey = Settings.instance.get<String>('torbox_api_key', '').trim();
+    return apiKey.isNotEmpty && Settings.instance.torboxEnabled;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _torboxConfigured = _isTorBoxConfigured();
+    _syncSessionCacheAndCheck();
+  }
+
+  @override
+  void didUpdateWidget(covariant _GameDetails oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final configured = _isTorBoxConfigured();
+    if (oldWidget.game.id != widget.game.id ||
+        configured != _torboxConfigured) {
+      _torboxConfigured = configured;
+      _syncSessionCacheAndCheck();
+    }
+  }
+
+  void _syncSessionCacheAndCheck() {
+    if (!_isTorBoxConfigured()) {
+      _cachedUrls = const {};
+      return;
+    }
+    final torbox = Downloads.instance.torbox;
+    _cachedUrls = {
+      for (final l in widget.game.links)
+        if (!l.isFolder && torbox.isCached(l.url)) l.url,
+    };
+    unawaited(_checkTorBoxCache(widget.game));
+  }
+
+  Future<void> _checkTorBoxCache(Game g) async {
+    if (!Downloads.instance.isTorBoxUsable) return;
+    final urls = [
+      for (final l in g.links)
+        if (!l.isFolder && l.url.isNotEmpty) l.url,
+    ];
+    if (urls.isEmpty) return;
+
+    final found = await Downloads.instance.checkTorBoxCacheFor(urls);
+    if (!mounted || widget.game.id != g.id || !_isTorBoxConfigured()) return;
+    if (found.isNotEmpty) {
+      final merged = {..._cachedUrls, ...found};
+      if (merged.length != _cachedUrls.length) {
+        setState(() => _cachedUrls = merged);
+      }
+    }
+  }
 
   Color _linkColor(String status) => switch (status) {
     'ok' => EZColors.accent,
@@ -574,7 +639,7 @@ class _GameDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final g = game;
+    final g = widget.game;
     return Padding(
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -585,9 +650,24 @@ class _GameDetails extends StatelessWidget {
                 t.backToCatalog,
                 icon: Icons.arrow_back,
                 height: 32,
-                onPressed: onBack,
+                onPressed: widget.onBack,
               ),
               const Spacer(),
+              ListenableBuilder(
+                listenable: Listenable.merge([
+                  showOriginalText,
+                  Settings.instance,
+                ]),
+                builder: (_, _) {
+                  if (!Translator.enabled) return const SizedBox.shrink();
+                  final orig = showOriginalText.value;
+                  return EZIconButton(
+                    Icons.translate,
+                    tooltip: orig ? t.showTranslation : t.showOriginal,
+                    onPressed: () => showOriginalText.value = !orig,
+                  );
+                },
+              ),
               if (g.youtube != null || g.trailer != null)
                 EZIconButton(
                   Icons.play_circle_outline,
@@ -768,12 +848,15 @@ class _GameDetails extends StatelessWidget {
                                   style: EZText.group,
                                 ),
                                 const SizedBox(height: 6),
-                                SelectableText(
+                                TranslatedText(
                                   '${g.installNotes ?? ''}\n${g.downloadNotes ?? ''}'
                                       .trim(),
-                                  style: const TextStyle(
-                                    color: EZColors.text,
-                                    fontSize: 12,
+                                  builder: (_, s) => SelectableText(
+                                    s,
+                                    style: const TextStyle(
+                                      color: EZColors.text,
+                                      fontSize: 12,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -789,12 +872,15 @@ class _GameDetails extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        TranslatedText(
                           g.sheetTitle.isNotEmpty ? g.sheetTitle : g.title,
-                          style: const TextStyle(
-                            color: EZColors.textBright,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
+                          builder: (_, s) => Text(
+                            s,
+                            style: const TextStyle(
+                              color: EZColors.textBright,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -811,14 +897,17 @@ class _GameDetails extends StatelessWidget {
                         const SizedBox(height: 12),
                         Text(t.description, style: EZText.section),
                         const SizedBox(height: 4),
-                        SelectableText(
+                        TranslatedText(
                           g.description?.isNotEmpty == true
                               ? g.description!
                               : t.noDescription,
-                          style: const TextStyle(
-                            color: EZColors.text,
-                            fontSize: 13,
-                            height: 1.4,
+                          builder: (_, s) => SelectableText(
+                            s,
+                            style: const TextStyle(
+                              color: EZColors.text,
+                              fontSize: 13,
+                              height: 1.4,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 14),
@@ -842,7 +931,10 @@ class _GameDetails extends StatelessWidget {
     );
   }
 
-  Widget _chip(String t) {
+  Widget _chip(String label) =>
+      TranslatedText(label, builder: (_, s) => _chipBox(s));
+
+  Widget _chipBox(String t) {
     return Container(
       margin: const EdgeInsets.only(bottom: 4),
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
@@ -882,24 +974,54 @@ class _GameDetails extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  TranslatedText(
                     l.label.isNotEmpty ? l.label : l.kind,
-                    style: const TextStyle(
-                      color: Color(0xFFE4E4E4),
-                      fontSize: 12,
+                    builder: (_, s) => Text(
+                      s,
+                      style: const TextStyle(
+                        color: Color(0xFFE4E4E4),
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                   if (l.note != null || l.size > 0)
-                    Text(
-                      [
-                        if (l.size > 0) fmtBytes(l.size),
-                        if (l.note != null) l.note,
-                      ].join(' · '),
-                      style: EZText.hint,
+                    TranslatedText(
+                      l.note ?? '',
+                      builder: (_, s) => Text(
+                        [
+                          if (l.size > 0) fmtBytes(l.size),
+                          if (l.note != null) s,
+                        ].join(' · '),
+                        style: EZText.hint,
+                      ),
                     ),
                 ],
               ),
             ),
+            if (!l.isFolder && _cachedUrls.contains(l.url))
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Tooltip(
+                  message: 'TorBox',
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: EZColors.accent.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: EZColors.accent.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: const Text(
+                      '⚡',
+                      style: TextStyle(fontSize: 11, height: 1.1),
+                    ),
+                  ),
+                ),
+              ),
             EZIconButton(
               Icons.copy,
               tooltip: t.copyLink,
@@ -961,7 +1083,7 @@ class _GameDetails extends StatelessWidget {
       );
       if (yes != true || !context.mounted) return;
     }
-    final link = g.bestDownloadLink;
+    final link = g.bestDownloadLinkFor(cachedUrls: _cachedUrls);
     if (link == null) {
       dlog('no usable link for ${g.title}');
       toast(context, t.noDownloadLinksOpenThePostIn);

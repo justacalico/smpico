@@ -3,8 +3,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../core/catalog.dart';
+import '../core/downloads.dart';
 import '../core/packages.dart';
 import '../core/paths.dart';
+import '../core/torbox.dart';
+import '../core/translator.dart';
 import '../core/mcp_server.dart';
 import '../core/updater.dart';
 import '../i18n.dart';
@@ -20,6 +23,10 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
+  bool _testingTorBox = false;
+  String? _torboxTestMessage;
+  bool? _torboxTestValid;
+
   @override
   void initState() {
     super.initState();
@@ -117,6 +124,30 @@ class _SettingsPageState extends State<SettingsPage> {
             t.maxConcurrentDownloadsHint,
             _concurrencyPicker(),
           ),
+          _switch(
+            t.confirmRemoveDownload,
+            t.confirmRemoveDownloadHint,
+            'confirm_remove_download',
+            true,
+          ),
+          _section(t.torbox),
+          _switch(
+            t.torboxEnabled,
+            t.torboxEnabledHint,
+            'torbox_enabled',
+            Settings.torboxEnabledDefault,
+            warning: t.torboxExperimentalNote,
+          ),
+          _row(
+            t.torboxApiKey,
+            t.torboxApiKeyHint,
+            _torboxKeyField(),
+          ),
+          _row(
+            t.torboxOnMiss,
+            t.torboxOnMissHint,
+            _torboxOnMissPicker(),
+          ),
           _section(t.aiAgents),
           _row(
             t.mcpServer,
@@ -139,6 +170,26 @@ class _SettingsPageState extends State<SettingsPage> {
               style: EZText.hint,
             ),
           ),
+          _section(t.translation),
+          _switch(
+            t.translateGamePages,
+            t.translateGamePagesHint,
+            'translate_enabled',
+            true,
+          ),
+          _row(
+            t.translationService,
+            t.translationServiceHint,
+            _translationProviderPicker(),
+          ),
+          if (Settings.instance.get('translate_provider', 'google') ==
+                  'libre' ||
+              Settings.instance.get('translate_libre_url', '').isNotEmpty)
+            _row(
+              t.libreTranslateAddress,
+              t.libreTranslateAddressHint,
+              _libreAddress(),
+            ),
           _section(t.picolandCatalog),
           _switch(
             t.showGamesWithoutDownloadLinks,
@@ -224,7 +275,12 @@ class _SettingsPageState extends State<SettingsPage> {
     child: Text(t.toUpperCase(), style: EZText.group),
   );
 
-  Widget _row(String label, String hint, Widget trailing) {
+  Widget _row(
+    String label,
+    String hint,
+    Widget trailing, {
+    String? warning,
+  }) {
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -244,6 +300,29 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
                 if (hint.isNotEmpty) Text(hint, style: EZText.hint),
+                if (warning != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.science_outlined,
+                          size: 13,
+                          color: EZColors.warn,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            warning,
+                            style: const TextStyle(
+                              color: EZColors.warn,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
@@ -284,11 +363,18 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Widget _switch(String label, String hint, String key, bool def) {
+  Widget _switch(
+    String label,
+    String hint,
+    String key,
+    bool def, {
+    String? warning,
+  }) {
     final v = Settings.instance.get(key, def);
     return _row(
       label,
       hint,
+      warning: warning,
       Switch(
         value: v,
         activeThumbColor: EZColors.accent,
@@ -368,6 +454,172 @@ class _SettingsPageState extends State<SettingsPage> {
         setState(() {});
       },
     );
+  }
+
+  Widget _translationProviderPicker() {
+    final cur = Settings.instance.get('translate_provider', 'google');
+    return DropdownButton<String>(
+      value: Translator.providerIds.contains(cur) ? cur : 'google',
+      dropdownColor: EZColors.card,
+      underline: const SizedBox(),
+      style: const TextStyle(fontSize: 12, color: EZColors.text),
+      items: [
+        DropdownMenuItem(value: 'google', child: Text(t.translationGoogle)),
+        DropdownMenuItem(value: 'mymemory', child: Text(t.translationMyMemory)),
+        DropdownMenuItem(value: 'libre', child: Text(t.translationLibre)),
+      ],
+      onChanged: (v) {
+        if (v == null) return;
+        Settings.instance.set('translate_provider', v);
+        setState(() {});
+      },
+    );
+  }
+
+  Widget _libreAddress() {
+    return SizedBox(
+      width: 240,
+      child: TextFormField(
+        initialValue: Settings.instance.get('translate_libre_url', ''),
+        style: const TextStyle(fontSize: 12, color: EZColors.textBright),
+        decoration: InputDecoration(
+          isDense: true,
+          hintText: 'http://localhost:5000',
+          hintStyle: EZText.hint,
+          filled: true,
+          fillColor: EZColors.consoleBg,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: const BorderSide(color: Color(0xFF2C2C2C)),
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 8,
+            vertical: 8,
+          ),
+        ),
+        onChanged: (v) =>
+            Settings.instance.set('translate_libre_url', v.trim()),
+      ),
+    );
+  }
+
+  Widget _torboxOnMissPicker() {
+    final cur = Settings.instance.get<String>('torbox_on_miss', 'fetch');
+    return DropdownButton<String>(
+      value: cur == 'original' ? 'original' : 'fetch',
+      dropdownColor: EZColors.card,
+      underline: const SizedBox(),
+      style: const TextStyle(fontSize: 12, color: EZColors.text),
+      items: [
+        DropdownMenuItem(value: 'fetch', child: Text(t.torboxOnMissFetch)),
+        DropdownMenuItem(
+          value: 'original',
+          child: Text(t.torboxOnMissOriginal),
+        ),
+      ],
+      onChanged: (v) {
+        if (v == null) return;
+        Settings.instance.set('torbox_on_miss', v);
+        setState(() {});
+      },
+    );
+  }
+
+  Widget _torboxKeyField() {
+    final key = Settings.instance.get<String>('torbox_api_key', '');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 200,
+              child: TextFormField(
+                initialValue: key,
+                obscureText: true,
+                enableSuggestions: false,
+                autocorrect: false,
+                style: const TextStyle(fontSize: 12, color: EZColors.textBright),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: '••••••••',
+                  hintStyle: EZText.hint,
+                  filled: true,
+                  fillColor: EZColors.consoleBg,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFF2C2C2C)),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 8,
+                  ),
+                ),
+                onChanged: (v) {
+                  Settings.instance.set('torbox_api_key', v.trim());
+                  Downloads.instance.syncTorBoxKey();
+                  if (_torboxTestMessage != null || _torboxTestValid != null) {
+                    setState(() {
+                      _torboxTestMessage = null;
+                      _torboxTestValid = null;
+                    });
+                  }
+                },
+              ),
+            ),
+            const SizedBox(width: 8),
+            EZButton(
+              _testingTorBox ? t.torboxTesting : t.torboxTest,
+              height: 30,
+              onPressed: _testingTorBox ? null : _testTorBoxKey,
+            ),
+          ],
+        ),
+        if (_torboxTestMessage != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              _torboxTestMessage!,
+              style: EZText.hint.copyWith(
+                color: _torboxTestValid == true ? EZColors.ok : EZColors.bad,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _testTorBoxKey() async {
+    final key = Settings.instance.get<String>('torbox_api_key', '').trim();
+    if (key.isEmpty) {
+      setState(() {
+        _torboxTestValid = false;
+        _torboxTestMessage = t.torboxKeyInvalid;
+      });
+      return;
+    }
+    setState(() {
+      _testingTorBox = true;
+      _torboxTestMessage = null;
+      _torboxTestValid = null;
+    });
+    final res = await Downloads.instance.torbox.checkKey(apiKey: key);
+    if (!mounted) return;
+    setState(() {
+      _testingTorBox = false;
+      if (res.isOk && res.data != null) {
+        _torboxTestValid = true;
+        _torboxTestMessage = t.torboxKeyValid(arg1: res.data!.planName);
+      } else if (res.outcome == TorBoxOutcome.keyUnusable) {
+        _torboxTestValid = false;
+        _torboxTestMessage = t.torboxKeyInvalid;
+      } else {
+        _torboxTestValid = false;
+        _torboxTestMessage = res.detail ?? t.torboxKeyInvalid;
+      }
+    });
   }
 
   Widget _catalogAddress() {

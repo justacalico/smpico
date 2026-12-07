@@ -327,6 +327,53 @@ class TranslationsRu with BaseTranslations<AppLocale, Translations> implements T
 	@override String get alreadyInstalled => 'Уже установлено';
 	@override String gameAlreadyInstalledReinstall({required Object arg1}) => '${arg1} уже установлена на шлеме. Переустановить?';
 	@override String get reinstall => 'Переустановить';
+	@override String get translation => 'Перевод';
+	@override String get translateGamePages => 'Переводить страницы игр';
+	@override String get translateGamePagesHint => 'Описания, теги, заметки и названия ссылок на других языках переводятся на язык интерфейса при открытии игры. Результаты кэшируются на этом ПК';
+	@override String get translationService => 'Сервис перевода';
+	@override String get translationServiceHint => 'Пробуется первым. Остальные сервисы используются как запасные';
+	@override String get translationGoogle => 'Google Translate (неофициальный)';
+	@override String get translationMyMemory => 'MyMemory';
+	@override String get translationLibre => 'LibreTranslate (ваш сервер)';
+	@override String get libreTranslateAddress => 'Адрес LibreTranslate';
+	@override String get libreTranslateAddressHint => 'Адрес сервера LibreTranslate, например http://localhost:5000. Оставьте пустым, чтобы не использовать';
+	@override String get showOriginal => 'Показать оригинал';
+	@override String get showTranslation => 'Показать перевод';
+	@override String get torbox => 'TorBox';
+	@override String get torboxEnabled => 'Использовать TorBox для загрузок';
+	@override String get torboxEnabledHint => 'Сначала пробовать TorBox для поддерживаемых хостингов и переключаться на исходную ссылку при любой ошибке';
+	@override String get torboxExperimentalNote => 'Экспериментально, по умолчанию выключено: сейчас TorBox не справляется с этими хостингами. Включите снова, когда они исправят поддержку на своей стороне.';
+	@override String get torboxApiKey => 'API-ключ TorBox';
+	@override String get torboxApiKeyHint => 'Получите ключ на torbox.app/settings. Не записывается в логи';
+	@override String get torboxTest => 'Проверить';
+	@override String get torboxTesting => 'Проверка…';
+	@override String torboxKeyValid({required Object arg1}) => 'Действителен, тариф ${arg1}';
+	@override String get torboxKeyInvalid => 'Недействительный ключ';
+	@override String get torboxSourceTorBox => 'TorBox';
+	@override String get torboxSourceOriginal => 'Исходная ссылка';
+	@override String torboxKeyPausedNotice({required Object arg1}) => 'TorBox приостановлен: ${arg1}';
+	@override String get torboxOnMiss => 'Если нет в кэше TorBox';
+	@override String get torboxOnMissHint => 'Ждать загрузки через TorBox или сразу скачивать по исходной ссылке';
+	@override String get torboxOnMissFetch => 'Загрузить через TorBox';
+	@override String get torboxOnMissOriginal => 'Скачать по исходной ссылке';
+	@override String get torboxFetching => 'Загрузка в TorBox';
+	@override String get torboxStalled => 'Приостановлено';
+	@override String get torboxDownloadOriginalInstead => 'Скачать по исходной ссылке';
+	@override String torboxEta({required Object arg1}) => 'Осталось ${arg1}';
+	@override String torboxFallbackNotice({required Object arg1}) => 'TorBox не смог отдать файл (${arg1}), поэтому используется исходная ссылка';
+	@override String get copyLog => 'Копировать ошибку и журнал';
+	@override String get downloadReconnecting => 'Соединение прервалось, переподключаемся…';
+	@override String get restartDownload => 'Переподключиться сейчас (скачанное сохранится)';
+	@override String get downloadPaused => 'Пауза';
+	@override String get pauseDownload => 'Пауза (скачанное сохранится)';
+	@override String get resumeDownload => 'Продолжить';
+	@override String get removeDownloadTitle => 'Удалить загрузку?';
+	@override String get removeDownloadBody => 'Частично скачанный файл тоже будет удалён с диска. Продолжить?';
+	@override String get dontAskAgain => 'Больше не спрашивать';
+	@override String get confirmRemoveDownload => 'Спрашивать перед удалением загрузки';
+	@override String get confirmRemoveDownloadHint => 'Предупреждать, что удаление незавершённой загрузки удаляет её частичный файл';
+	@override String get logCopied => 'Ошибка и журнал скопированы в буфер обмена';
+	@override String get retry => 'Повторить';
 }
 
 /// The flat map containing all translations for locale <ru>.
@@ -621,6 +668,53 @@ extension on TranslationsRu {
 			'alreadyInstalled' => 'Уже установлено',
 			'gameAlreadyInstalledReinstall' => ({required Object arg1}) => '${arg1} уже установлена на шлеме. Переустановить?',
 			'reinstall' => 'Переустановить',
+			'translation' => 'Перевод',
+			'translateGamePages' => 'Переводить страницы игр',
+			'translateGamePagesHint' => 'Описания, теги, заметки и названия ссылок на других языках переводятся на язык интерфейса при открытии игры. Результаты кэшируются на этом ПК',
+			'translationService' => 'Сервис перевода',
+			'translationServiceHint' => 'Пробуется первым. Остальные сервисы используются как запасные',
+			'translationGoogle' => 'Google Translate (неофициальный)',
+			'translationMyMemory' => 'MyMemory',
+			'translationLibre' => 'LibreTranslate (ваш сервер)',
+			'libreTranslateAddress' => 'Адрес LibreTranslate',
+			'libreTranslateAddressHint' => 'Адрес сервера LibreTranslate, например http://localhost:5000. Оставьте пустым, чтобы не использовать',
+			'showOriginal' => 'Показать оригинал',
+			'showTranslation' => 'Показать перевод',
+			'torbox' => 'TorBox',
+			'torboxEnabled' => 'Использовать TorBox для загрузок',
+			'torboxEnabledHint' => 'Сначала пробовать TorBox для поддерживаемых хостингов и переключаться на исходную ссылку при любой ошибке',
+			'torboxExperimentalNote' => 'Экспериментально, по умолчанию выключено: сейчас TorBox не справляется с этими хостингами. Включите снова, когда они исправят поддержку на своей стороне.',
+			'torboxApiKey' => 'API-ключ TorBox',
+			'torboxApiKeyHint' => 'Получите ключ на torbox.app/settings. Не записывается в логи',
+			'torboxTest' => 'Проверить',
+			'torboxTesting' => 'Проверка…',
+			'torboxKeyValid' => ({required Object arg1}) => 'Действителен, тариф ${arg1}',
+			'torboxKeyInvalid' => 'Недействительный ключ',
+			'torboxSourceTorBox' => 'TorBox',
+			'torboxSourceOriginal' => 'Исходная ссылка',
+			'torboxKeyPausedNotice' => ({required Object arg1}) => 'TorBox приостановлен: ${arg1}',
+			'torboxOnMiss' => 'Если нет в кэше TorBox',
+			'torboxOnMissHint' => 'Ждать загрузки через TorBox или сразу скачивать по исходной ссылке',
+			'torboxOnMissFetch' => 'Загрузить через TorBox',
+			'torboxOnMissOriginal' => 'Скачать по исходной ссылке',
+			'torboxFetching' => 'Загрузка в TorBox',
+			'torboxStalled' => 'Приостановлено',
+			'torboxDownloadOriginalInstead' => 'Скачать по исходной ссылке',
+			'torboxEta' => ({required Object arg1}) => 'Осталось ${arg1}',
+			'torboxFallbackNotice' => ({required Object arg1}) => 'TorBox не смог отдать файл (${arg1}), поэтому используется исходная ссылка',
+			'copyLog' => 'Копировать ошибку и журнал',
+			'downloadReconnecting' => 'Соединение прервалось, переподключаемся…',
+			'restartDownload' => 'Переподключиться сейчас (скачанное сохранится)',
+			'downloadPaused' => 'Пауза',
+			'pauseDownload' => 'Пауза (скачанное сохранится)',
+			'resumeDownload' => 'Продолжить',
+			'removeDownloadTitle' => 'Удалить загрузку?',
+			'removeDownloadBody' => 'Частично скачанный файл тоже будет удалён с диска. Продолжить?',
+			'dontAskAgain' => 'Больше не спрашивать',
+			'confirmRemoveDownload' => 'Спрашивать перед удалением загрузки',
+			'confirmRemoveDownloadHint' => 'Предупреждать, что удаление незавершённой загрузки удаляет её частичный файл',
+			'logCopied' => 'Ошибка и журнал скопированы в буфер обмена',
+			'retry' => 'Повторить',
 			_ => null,
 		};
 	}

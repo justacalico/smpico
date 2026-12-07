@@ -182,7 +182,7 @@ void _seedRemoteFiles() {
 DownloadJob _dl(
   String id,
   String title,
-  String state,
+  DownloadState state,
   double progress,
   String? fileName, {
   int received = 0,
@@ -212,15 +212,15 @@ InstallJob _install(
 
 void _seedJobs() {
   Downloads.instance.jobs.addAll([
-    _dl('1', 'Beat Saber', 'downloading', .42, 'beatsaber.zip',
+    _dl('1', 'Beat Saber', DownloadState.downloading, .42, 'beatsaber.zip',
         received: 1720 << 20, total: 4 << 30),
-    _dl('2', 'GORN 2', 'waiting', 0, null),
-    _dl('3', 'Arizona Sunshine', 'unpacking', .8, 'arizona.zip',
+    _dl('2', 'GORN 2', DownloadState.waiting, 0, null),
+    _dl('3', 'Arizona Sunshine', DownloadState.unpacking, .8, 'arizona.zip',
         received: 6 << 30, total: 6 << 30),
-    _dl('4', 'The Climb', 'done', 1, 'climb.apk',
+    _dl('4', 'The Climb', DownloadState.done, 1, 'climb.apk',
         received: 3 << 30, total: 3 << 30)
       ..outPath = '/sdcard/Download/climb.apk',
-    _dl('5', 'Broken Link', 'failed', .1, 'bad.zip',
+    _dl('5', 'Broken Link', DownloadState.failed, .1, 'bad.zip',
         received: 10 << 20, total: 2 << 30, err: 'HTTP 404'),
   ]);
   Installer.instance.jobs.addAll([

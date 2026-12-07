@@ -1,0 +1,137 @@
+import 'package:flutter/material.dart';
+
+import '../core/devices.dart';
+import '../core/downloads.dart';
+import '../i18n.dart';
+import '../theme.dart';
+import 'common.dart';
+
+/// Subtitle text for a job in the TorBox fetch stage (progress, speed, ETA).
+String torboxFetchSubtitle(DownloadJob j) {
+  final parts = <String>['${(j.torboxProgress * 100).round()}%'];
+  if (j.torboxSpeed > 0) {
+    parts.add('${fmtBytes(j.torboxSpeed)}/s');
+  }
+  if (j.torboxEta > 0) {
+    parts.add(t.torboxEta(arg1: formatEta(j.torboxEta)));
+  }
+  return parts.join(' · ');
+}
+
+/// Explains why a download left TorBox for the original link, e.g. TorBox
+/// itself failed the file. Shown under the progress line, so it reads as
+/// context for the running download rather than as an error.
+class TorBoxFallbackNote extends StatelessWidget {
+  final String reason;
+  final double fontSize;
+  const TorBoxFallbackNote({
+    super.key,
+    required this.reason,
+    this.fontSize = 10,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final text = t.torboxFallbackNotice(arg1: reason);
+    return Tooltip(
+      message: text,
+      child: Row(
+        children: [
+          Icon(Icons.info_outline, size: fontSize + 2, color: EZColors.warn),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              text,
+              style: EZText.hint.copyWith(fontSize: fontSize),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Small badge showing whether a download comes from TorBox or the original link.
+class DownloadSourceBadge extends StatelessWidget {
+  final String source;
+  final double fontSize;
+  const DownloadSourceBadge({
+    super.key,
+    required this.source,
+    this.fontSize = 9,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isTorBox = source == 'torbox';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        color: isTorBox
+            ? EZColors.accent.withValues(alpha: 0.18)
+            : const Color(0xFF333333),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(
+          color: isTorBox
+              ? EZColors.accent.withValues(alpha: 0.5)
+              : const Color(0xFF444444),
+        ),
+      ),
+      child: Text(
+        isTorBox ? t.torboxSourceTorBox : t.torboxSourceOriginal,
+        style: TextStyle(
+          color: isTorBox ? EZColors.accent : EZColors.textDim,
+          fontSize: fontSize,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+/// One-time warning banner shown when TorBox rejected the configured API key.
+class TorBoxKeyNoticeBanner extends StatelessWidget {
+  final String notice;
+  const TorBoxKeyNoticeBanner({super.key, required this.notice});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: EZColors.banner,
+        border: Border.all(color: EZColors.bannerBorder),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.warning_amber_rounded,
+            size: 16,
+            color: EZColors.warn,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              t.torboxKeyPausedNotice(arg1: notice),
+              style: const TextStyle(
+                color: EZColors.warn,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          EZIconButton(
+            Icons.close,
+            size: 20,
+            onPressed: Downloads.instance.dismissTorBoxKeyNotice,
+          ),
+        ],
+      ),
+    );
+  }
+}
