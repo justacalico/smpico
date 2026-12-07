@@ -2,6 +2,10 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v1.2.1 - 2026-12-07
+
+- - -
+
 ## v1.2.0 - 2026-12-07
 #### Features
 - (**device**) 添加 Neo 头显图片 - (180109a) - HttpAnimations
