@@ -2,6 +2,23 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v1.1.0 - 2026-12-07
+#### Features
+- (**downloads**) reconnect, pause/resume, confirm before remove - (a1b6097) - van_galli
+- (**downloads**) reconnect dropped direct downloads, turn TorBox off by default - (88e992f) - van_galli
+- (**downloads**) copy error and log from failed downloads - (b966dc2) - van_galli
+- (**picoland**) translate game pages into the interface language - (7bfe43a) - van_galli
+- (**picoland**) lazily translate game pages to English - (48e2160) - van_galli
+- (**torbox**) TorBox fetch stage, restart survival, retry, and MCP status - (8029ccd) - van_galli
+- (**torbox**) add batched cache checks, ⚡ badges on game pages, and cache-hit link preference - (dded312) - van_galli
+- (**torbox**) add TorBox client, cache-hit downloads, settings UI, and key/rate-limit handling - (20e51aa) - van_galli
+#### Bug Fixes
+- (**downloads**) clean up partials, show transfer speed, explain TorBox fallback - (018f397) - van_galli
+- (**torbox**) address code review findings on feat/torbox-downloads - (186a5f8) - van_galli
+- harden downloads, cache install and the MCP server - (b05e568) - van_galli
+
+- - -
+
 ## v1.0.8 - 2026-11-27
 
 - - -
