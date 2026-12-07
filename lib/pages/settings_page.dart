@@ -691,6 +691,8 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
     if (yes == true) {
+      EZColors.applyAccent('Green');
+      I18n.instance.applySaved('system');
       await Settings.instance.resetAll();
       if (mounted) setState(() {});
     }

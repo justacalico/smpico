@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -108,6 +109,12 @@ class _StreamPageState extends State<StreamPage> {
     dlog('scrcpy start: $scrcpy ${args.join(' ')}');
     try {
       _proc = await Process.start(scrcpy, args);
+      for (final stream in [_proc!.stdout, _proc!.stderr]) {
+        stream
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())
+            .listen((line) => dlog('scrcpy: $line'));
+      }
       setState(() {
         _running = true;
         _error = null;

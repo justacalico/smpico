@@ -40,9 +40,15 @@ class Settings extends ChangeNotifier {
 
   bool contains(String key) => _p.containsKey(key);
 
-  Future<void> remove(String key) => _p.remove(key);
+  Future<void> remove(String key) async {
+    await _p.remove(key);
+    notifyListeners();
+  }
 
-  Future<void> resetAll() => _p.clear();
+  Future<void> resetAll() async {
+    await _p.clear();
+    notifyListeners();
+  }
 
   /// Default value for `torbox_enabled` (off while TorBox is experimental).
   static const bool torboxEnabledDefault = false;

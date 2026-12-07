@@ -16,6 +16,11 @@ class RemoteEntry {
   RemoteEntry(this.name, this.path, this.isDir, this.size, this.modified);
 }
 
+bool remoteDeleteAllowed(RemoteEntry e) {
+  if (!e.isDir) return true;
+  return e.path.split('/').where((s) => s.isNotEmpty).length > 1;
+}
+
 /// Headset file manager over `adb shell` — mirrors modules/files/manager.
 class RemoteFiles extends ChangeNotifier {
   RemoteFiles._();
@@ -76,7 +81,7 @@ class RemoteFiles extends ChangeNotifier {
     bool showHidden = false,
   }) async {
     final out = await Adb.instance.shell(
-      'ls -la "$path" 2>/dev/null || echo __NOENT__',
+      'ls -la ${shellQuote(path)} 2>/dev/null || echo __NOENT__',
     );
     if (out.contains('__NOENT__')) {
       throw StateError('Cannot open this folder');
@@ -149,9 +154,7 @@ class RemoteFiles extends ChangeNotifier {
 
   Future<void> delete(List<RemoteEntry> items) async {
     for (final e in items) {
-      if (e.path == '/' || e.path.split('/').length <= 2 && e.isDir) {
-        if (e.path == '/') continue; // refuse to delete a drive root
-      }
+      if (!remoteDeleteAllowed(e)) continue;
       await Adb.instance.rm(e.path);
     }
     await refresh();
@@ -160,7 +163,7 @@ class RemoteFiles extends ChangeNotifier {
   /// Biggest files under a path: `du -ah | sort -rh`.
   Future<List<RemoteEntry>> heaviest(String path, {int limit = 100}) async {
     final out = await Adb.instance.shell(
-      'du -ak "$path" 2>/dev/null | sort -rn | head -$limit',
+      'du -ak ${shellQuote(path)} 2>/dev/null | sort -rn | head -$limit',
       timeout: const Duration(minutes: 5),
     );
     final list = <RemoteEntry>[];

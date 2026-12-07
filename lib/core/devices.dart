@@ -23,6 +23,7 @@ class Devices extends ChangeNotifier {
   String? lastError;
 
   DateTime _lastDetails = DateTime.fromMillisecondsSinceEpoch(0);
+  Future<void>? _updating;
   bool _started = false;
 
   bool get connected => info != null;
@@ -31,14 +32,21 @@ class Devices extends ChangeNotifier {
     if (_started) return;
     _started = true;
     updateDevices();
-    Timer.periodic(
-      const Duration(seconds: 3),
-      (_) => updateDevices(),
-    );
+    Timer.periodic(const Duration(seconds: 3), (_) => updateDevices());
     Timer.periodic(wakeEvery, (_) => _keepAwakeTick());
   }
 
-  Future<void> updateDevices() async {
+  Future<void> updateDevices() {
+    final active = _updating;
+    if (active != null) return active;
+    final run = _updateDevices();
+    _updating = run;
+    return run.whenComplete(() {
+      if (identical(_updating, run)) _updating = null;
+    });
+  }
+
+  Future<void> _updateDevices() async {
     if (!await Adb.instance.available) {
       if (serials.isNotEmpty || info != null) {
         serials = [];
@@ -110,10 +118,9 @@ class Devices extends ChangeNotifier {
     try {
       await Adb.instance.tcpip();
       await Future.delayed(const Duration(seconds: 2));
-      final ip = await Adb.instance.shell(
-        "ip -f inet addr show wlan0 | grep -oP '(?<=inet\\s)\\d+(\\.\\d+){3}'",
-      );
-      if (ip.isEmpty) {
+      final ipOut = await Adb.instance.shell('ip -f inet addr show wlan0');
+      final ip = parseInetAddress(ipOut);
+      if (ip == null) {
         lastError = 'Wi-Fi mode failed';
         return false;
       }
@@ -146,6 +153,11 @@ class Devices extends ChangeNotifier {
   }
 }
 
+String? parseInetAddress(String ipOutput) {
+  final m = RegExp(r'(?:^|\s)inet\s+(\d+(?:\.\d+){3})').firstMatch(ipOutput);
+  return m?.group(1);
+}
+
 String fmtBytes(int bytes) {
   if (bytes <= 0) return '0';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -168,4 +180,3 @@ String formatEta(int seconds) {
   final remMins = mins % 60;
   return remMins > 0 ? '${hours}h ${remMins}m' : '${hours}h';
 }
-

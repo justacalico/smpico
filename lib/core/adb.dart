@@ -5,6 +5,8 @@ import 'dart:io';
 import 'log.dart';
 import 'tools.dart';
 
+String shellQuote(String value) => "'${value.replaceAll("'", "'\\''")}'";
+
 class DeviceInfo {
   String addr;
   String serial;
@@ -113,7 +115,7 @@ class Adb {
     return out2;
   }
 
-  Future<String> getProp(String prop) => shell('getprop $prop');
+  Future<String> getProp(String prop) => shell('getprop ${shellQuote(prop)}');
 
   Future<Map<String, String>> getProps(List<String> props) async {
     final res = <String, String>{};
@@ -150,7 +152,9 @@ class Adb {
   }
 
   Future<String> packageVersion(String pkg) async {
-    final s = await shell('dumpsys package $pkg | grep -m1 versionName');
+    final s = await shell(
+      'dumpsys package ${shellQuote(pkg)} | grep -m1 versionName',
+    );
     final m = RegExp(r'versionName=([^\s]+)').firstMatch(s);
     return m?.group(1) ?? '';
   }
@@ -158,15 +162,16 @@ class Adb {
   Future<String> uptime() => shell('cat /proc/uptime');
 
   Future<List<String>> ls(String path) async {
-    final s = await shell('ls -la "$path"');
+    final s = await shell('ls -la ${shellQuote(path)}');
     return const LineSplitter().convert(s);
   }
 
-  Future<void> rm(String path) => shell('rm -rf "$path"');
+  Future<void> rm(String path) => shell('rm -rf ${shellQuote(path)}');
 
-  Future<void> mkdir(String path) => shell('mkdir -p "$path"');
+  Future<void> mkdir(String path) => shell('mkdir -p ${shellQuote(path)}');
 
-  Future<void> move(String from, String to) => shell('mv "$from" "$to"');
+  Future<void> move(String from, String to) =>
+      shell('mv ${shellQuote(from)} ${shellQuote(to)}');
 
   Future<ProcessResult> push(
     String local,
@@ -192,15 +197,18 @@ class Adb {
     await push(localApk, tmp, timeout: const Duration(minutes: 10));
     var cmd = 'pm install -r';
     if (grantAll) cmd += ' -g';
-    if (installer != null) cmd += ' -i $installer';
+    if (installer != null) cmd += ' -i ${shellQuote(installer)}';
     cmd += ' $tmp; rm -f $tmp';
     return shell(cmd, timeout: const Duration(minutes: 15));
   }
 
-  Future<String> uninstall(String pkg, {bool forUser = false}) => shell(
-    forUser ? 'pm uninstall -k --user 0 $pkg' : 'pm uninstall $pkg',
-    timeout: const Duration(minutes: 5),
-  );
+  Future<String> uninstall(String pkg, {bool forUser = false}) {
+    final q = shellQuote(pkg);
+    return shell(
+      forUser ? 'pm uninstall -k --user 0 $q' : 'pm uninstall $q',
+      timeout: const Duration(minutes: 5),
+    );
+  }
 
   Future<List<String>> listPackages({bool thirdPartyOnly = true}) =>
       shell(thirdPartyOnly ? 'pm list packages -3' : 'pm list packages').then(
@@ -259,7 +267,7 @@ class Adb {
 
   Future<void> grantAllPermissions(String pkg) async {
     final perms = await shell(
-      'dumpsys package $pkg | grep -E "requested permissions|android.permission"',
+      'dumpsys package ${shellQuote(pkg)} | grep -E "requested permissions|android.permission"',
     );
     final names = <String>{};
     for (final line in const LineSplitter().convert(perms)) {
@@ -267,25 +275,28 @@ class Adb {
       if (m != null) names.add(m.group(1)!);
     }
     for (final name in names) {
-      await shell('pm grant $pkg $name').catchError((_) => '');
+      await shell('pm grant ${shellQuote(pkg)} ${shellQuote(name)}')
+          .catchError((_) => '');
     }
   }
 
   /// Pull the launcher icon for a package as PNG bytes (best effort):
   /// finds the APK path, extracts the icon resource.
   Future<String?> packageApkPath(String pkg) async {
-    final s = await shell('pm path $pkg');
+    final s = await shell('pm path ${shellQuote(pkg)}');
     final m = RegExp(r'package:(/[^\s]+\.apk)').firstMatch(s);
     return m?.group(1);
   }
 
   Future<String> launchApp(String pkg) async {
     final act = await shell(
-      "cmd package resolve-activity --brief $pkg 2>/dev/null | tail -1",
+      "cmd package resolve-activity --brief ${shellQuote(pkg)} 2>/dev/null | tail -1",
     );
     if (act.contains('/')) {
-      return shell('am start -n $act');
+      return shell('am start -n ${shellQuote(act)}');
     }
-    return shell('monkey -p $pkg -c android.intent.category.LAUNCHER 1');
+    return shell(
+      'monkey -p ${shellQuote(pkg)} -c android.intent.category.LAUNCHER 1',
+    );
   }
 }

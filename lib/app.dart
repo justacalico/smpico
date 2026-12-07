@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:window_manager/legacy.dart';
+import 'package:window_manager/window_manager.dart';
 
 import 'core/downloads.dart';
 import 'core/installer.dart';
@@ -151,16 +151,18 @@ class TitleBar extends StatelessWidget {
           _TitleBtn(
             icon: Icons.remove,
             tooltip: t.min,
-            onTap: () => windowManager.minimize(),
+            onTap: () => WindowManager.instance.getCurrent()?.minimize(),
           ),
           _TitleBtn(
             icon: Icons.crop_square,
             tooltip: t.max,
-            onTap: () async {
-              if (await windowManager.isMaximized()) {
-                windowManager.unmaximize();
+            onTap: () {
+              final window = WindowManager.instance.getCurrent();
+              if (window == null) return;
+              if (window.isMaximized) {
+                window.unmaximize();
               } else {
-                windowManager.maximize();
+                window.maximize();
               }
             },
           ),
@@ -169,7 +171,7 @@ class TitleBar extends StatelessWidget {
             tooltip: t.exit,
             hover: EZColors.exitHover,
             press: EZColors.exitPressed,
-            onTap: () => windowManager.close(),
+            onTap: () => WindowManager.instance.getCurrent()?.close(),
           ),
         ],
       ),

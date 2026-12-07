@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'archive_safe.dart';
 import 'log.dart';
 import 'paths.dart';
 import '../settings.dart';
@@ -143,8 +144,7 @@ class Catalog extends ChangeNotifier {
   static final Catalog instance = Catalog._();
 
   /// Original EZPico feed — always freshest, zero maintenance.
-  static const upstreamBase =
-      'https://gitlab.com/Cka3ka1337/EZPico/-/raw/main';
+  static const upstreamBase = 'https://gitlab.com/Cka3ka1337/EZPico/-/raw/main';
 
   Database? _db;
   List<Game> games = [];
@@ -162,9 +162,9 @@ class Catalog extends ChangeNotifier {
   /// Catalog sources in priority order. The custom address wins when set,
   /// then upstream.
   List<String> get sources => [
-        if (customAddress.isNotEmpty) customAddress,
-        upstreamBase,
-      ];
+    if (customAddress.isNotEmpty) customAddress,
+    upstreamBase,
+  ];
 
   /// Source that last served the manifest (or the first choice before any
   /// fetch happened). Covers and loose images use the same base.
@@ -276,19 +276,30 @@ class Catalog extends ChangeNotifier {
       final dir = await AppPaths.catalogDir();
       await dir.create(recursive: true);
       final dbFile = File(p.join(dir.path, 'catalog.db'));
-      await dio.download('$src/${manifest['db']}', dbFile.path);
-      final bytes = await dbFile.readAsBytes();
-      final sum = sha256.convert(bytes).toString();
-      if (sum != manifest['db_sha256']) {
-        error = 'catalog checksum mismatch';
-        dlog("catalog checksum mismatch: $sum != ${manifest['db_sha256']}");
-        loading = false;
-        notifyListeners();
-        return false;
+      final tmpDb = File('${dbFile.path}.download');
+      try {
+        await dio.download('$src/${manifest['db']}', tmpDb.path);
+        final bytes = await tmpDb.readAsBytes();
+        final sum = sha256.convert(bytes).toString();
+        if (sum != manifest['db_sha256']) {
+          error = 'catalog checksum mismatch';
+          dlog("catalog checksum mismatch: $sum != ${manifest['db_sha256']}");
+          loading = false;
+          notifyListeners();
+          return false;
+        }
+        version = remoteVersion;
+        await _db?.close();
+        _db = null;
+        if (Platform.isWindows && await dbFile.exists()) {
+          await dbFile.delete();
+        }
+        await tmpDb.rename(dbFile.path);
+      } finally {
+        if (await tmpDb.exists()) {
+          await tmpDb.delete().catchError((_) => tmpDb);
+        }
       }
-      version = remoteVersion;
-      await _db?.close();
-      _db = null;
       await _open();
       await _syncCovers(dio, manifest, remoteVersion);
       loading = false;
@@ -340,12 +351,13 @@ class Catalog extends ChangeNotifier {
       await tmp.delete().catchError((_) => tmp);
       return;
     }
+    final staging = Directory('${covers.path}.new');
     try {
       final archive = ZipDecoder().decodeBytes(await tmp.readAsBytes());
-      if (await covers.exists()) await covers.delete(recursive: true);
-      await covers.create(recursive: true);
+      if (await staging.exists()) await staging.delete(recursive: true);
+      await staging.create(recursive: true);
       for (final e in archive.files) {
-        final out = p.join(covers.path, e.name);
+        final out = archiveTarget(staging.path, e.name);
         if (!e.isFile || e.name.endsWith('/')) {
           await Directory(out).create(recursive: true);
         } else {
@@ -354,11 +366,17 @@ class Catalog extends ChangeNotifier {
           await f.writeAsBytes(e.content as List<int>);
         }
       }
+      if (await covers.exists()) await covers.delete(recursive: true);
+      await staging.rename(covers.path);
       await marker.writeAsString(ver);
       coversDir = covers.path;
       dlog('catalog covers synced: $ver (${archive.files.length} files)');
     } catch (e) {
       dlog('covers unpack failed: $e');
+    } finally {
+      if (await staging.exists()) {
+        await staging.delete(recursive: true).catchError((_) => staging);
+      }
     }
     await tmp.delete().catchError((_) => tmp);
   }

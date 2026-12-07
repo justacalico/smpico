@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../settings.dart';
+import 'archive_safe.dart';
 import 'installer.dart';
 import 'log.dart';
 import 'paths.dart';
@@ -1351,14 +1352,8 @@ class Downloads extends ChangeNotifier {
       final ar = ZipDecoder().decodeBytes(bytes);
       Directory(outDirPath).createSync(recursive: true);
       var done = 0;
-      final root = p.normalize(p.absolute(outDirPath));
       for (final f in ar) {
-        // reject entries that would land outside the output dir
-        // ("../x", absolute paths, drive letters)
-        final target = p.normalize(p.join(root, f.name));
-        if (target != root && !p.isWithin(root, target)) {
-          throw StateError('unsafe path in archive: ${f.name}');
-        }
+        final target = archiveTarget(outDirPath, f.name);
         // some archives flag directory entries as files; the trailing
         // slash is the reliable check
         if (f.isFile && !f.name.endsWith('/')) {
