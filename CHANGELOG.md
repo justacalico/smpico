@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v1.2.0 - 2026-12-07
+#### Features
+- (**device**) 添加 Neo 头显图片 - (180109a) - HttpAnimations
+
+- - -
+
 ## v1.1.1 - 2026-12-07
 #### Bug Fixes
 - (**device**) 修复 ADB 控制台宽度 - (15eb09a) - HttpAnimations
