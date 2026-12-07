@@ -103,7 +103,7 @@ class Packages extends ChangeNotifier {
     final cmd = StringBuffer();
     for (final e in todo) {
       cmd.writeln(
-        "echo '@@ ${e.name}'; dumpsys package ${e.name} | grep -m1 'label=';",
+        "echo '@@ ${e.name}'; dumpsys package ${shellQuote(e.name)} | grep -m1 'label=';",
       );
     }
     try {
@@ -233,7 +233,7 @@ class Packages extends ChangeNotifier {
   /// Save the APK(s) of a package to a PC folder.
   Future<String> saveApk(String pkg, Directory target) async {
     await target.create(recursive: true);
-    final paths = await Adb.instance.shell('pm path $pkg');
+    final paths = await Adb.instance.shell('pm path ${shellQuote(pkg)}');
     var saved = 0;
     for (final line in const LineSplitter().convert(paths)) {
       final m = RegExp(r'package:(/.+\.apk)').firstMatch(line);
@@ -256,7 +256,7 @@ class Packages extends ChangeNotifier {
     for (final sub in ['Android/data/$pkg', 'Android/obb/$pkg']) {
       final remote = '/sdcard/$sub';
       final exists = await Adb.instance.shell(
-        '[ -d "$remote" ] && echo yes || echo no',
+        '[ -d ${shellQuote(remote)} ] && echo yes || echo no',
       );
       if (!exists.contains('yes')) continue;
       final local = Directory(p.join(dest.path, sub.replaceAll('/', '_')));
@@ -268,7 +268,7 @@ class Packages extends ChangeNotifier {
 
   Future<List<String>> permissions(String pkg) async {
     final s = await Adb.instance.shell(
-      'dumpsys package $pkg | grep -E "requested permissions" -A200 | grep android.permission | head -60',
+      'dumpsys package ${shellQuote(pkg)} | grep -E "requested permissions" -A200 | grep android.permission | head -60',
     );
     final names = <String>{};
     for (final line in const LineSplitter().convert(s)) {

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:window_manager/legacy.dart';
+import 'package:window_manager/window_manager.dart';
 
 import 'i18n.dart';
 import 'app.dart';
@@ -15,23 +15,21 @@ import 'core/updater.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await windowManager.ensureInitialized();
   await Settings.instance.init();
   EZColors.applyAccent(Settings.instance.get('accent', 'Green'));
 
-  const opts = WindowOptions(
-    size: Size(1280, 800),
-    minimumSize: Size(560, 480),
-    center: true,
-    backgroundColor: EZColors.page,
-    skipTaskbar: false,
-    titleBarStyle: TitleBarStyle.hidden,
-    title: 'SMPico',
-  );
-  await windowManager.waitUntilReadyToShow(opts, () async {
-    await windowManager.show();
-    await windowManager.focus();
-  });
+  final window = WindowManager.instance.getCurrent();
+  if (window != null) {
+    window.setSize(const Size(1280, 800).toNative(), false);
+    window.minimumSize = const Size(560, 480).toNative();
+    window.center();
+    window.backgroundColor = EZColors.page.toNative();
+    window.isVisibleInTaskbar = true;
+    window.titleBarStyle = TitleBarStyle.hidden;
+    window.title = 'SMPico';
+    window.show();
+    window.focus();
+  }
 
   Devices.instance.start();
   Catalog.instance.init();

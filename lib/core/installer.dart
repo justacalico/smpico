@@ -118,10 +118,21 @@ class Installer extends ChangeNotifier {
   Future<void> _process() async {
     if (_processing) return;
     _processing = true;
-    for (final job in jobs.where((j) => j.state == JobState.waiting).toList()) {
-      await _install(job);
+    try {
+      for (;;) {
+        InstallJob? next;
+        for (final job in jobs) {
+          if (job.state == JobState.waiting) {
+            next = job;
+            break;
+          }
+        }
+        if (next == null) break;
+        await _install(next);
+      }
+    } finally {
+      _processing = false;
     }
-    _processing = false;
   }
 
   bool _checkCancelled(InstallJob j) {
@@ -148,13 +159,24 @@ class Installer extends ChangeNotifier {
         String? apk;
         for (final e in entries) {
           if (e is File && e.path.toLowerCase().endsWith('.apk')) apk = e.path;
-          if (e is Directory) {
+          if (e is Directory && cacheDir == null) {
             final n = p.basename(e.path);
             if (n == 'obb' || n.startsWith('obb')) {
-              cacheDir ??= e.path;
+              cacheDir = e.path;
               job.cacheDest = 'Android/obb';
-            } else if (n == 'data' || n == 'Android') {
-              cacheDir ??= e.path;
+            } else if (n == 'data') {
+              cacheDir = e.path;
+              job.cacheDest = 'Android/data';
+            } else if (n == 'Android') {
+              final obb = Directory(p.join(e.path, 'obb'));
+              final data = Directory(p.join(e.path, 'data'));
+              if (await obb.exists()) {
+                cacheDir = obb.path;
+                job.cacheDest = 'Android/obb';
+              } else if (await data.exists()) {
+                cacheDir = data.path;
+                job.cacheDest = 'Android/data';
+              }
             }
           }
         }
