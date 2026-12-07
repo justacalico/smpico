@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v1.1.1 - 2026-12-07
+#### Bug Fixes
+- (**device**) 修复 ADB 控制台宽度 - (15eb09a) - HttpAnimations
+
+- - -
+
 ## v1.1.0 - 2026-12-07
 #### Features
 - (**downloads**) reconnect, pause/resume, confirm before remove - (a1b6097) - van_galli
