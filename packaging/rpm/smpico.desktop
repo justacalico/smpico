@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=SMPico
+Comment=Manage PICO VR headsets
+Exec=smpico
+Icon=smpico
+Terminal=false
+Categories=Utility;
