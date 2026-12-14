@@ -36,9 +36,9 @@ Windows, macOS and Linux. Built with Flutter.
 Prebuilt packages are on the
 [releases page](https://gitlab.com/HttpAnimations/smpico/-/releases):
 
-- Windows — x86_64 and ARM64 `.zip`
-- Linux — x86_64 and ARM64 `.tar.gz` / `.zip`
-- macOS — Apple Silicon `.dmg` / `.zip`
+- Windows: x86_64 and ARM64 `.zip`
+- Linux: x86_64 and ARM64 `.tar.gz` / `.zip`, x86_64 `.rpm`
+- macOS: Apple Silicon `.dmg` / `.zip`
 
 ## Building
 
@@ -47,9 +47,10 @@ flutter pub get
 flutter build linux      # or: windows / macos
 ```
 
-External tools (adb, unrar, scrcpy, apktool, apksigner, overport-cli, JRE)
-are expected under the tools folder; the app looks for them next to the
-binary and in `C:\ProgramData\smpico\tools` / `~/.local/share/smpico/tools`.
+Releases bundle apktool and apksigner. Other external tools (adb, unrar,
+scrcpy, overport-cli, JRE) are expected under the tools folder; the app looks
+for them next to the binary and in `C:\ProgramData\smpico\tools` /
+`~/.local/share/smpico/tools`.
 
 ## License
 

@@ -58,7 +58,7 @@ jobs:
             BUILD_ALL="true"
           fi
           if [ "$BUILD_ALL" = "true" ]; then
-            TARGETS='[{"target":"linux","os":"ubuntu-latest"},{"target":"linux-arm64","os":"ubuntu-24.04-arm","flutter":"git"},{"target":"windows","os":"windows-latest"},{"target":"windows-arm64","os":"windows-11-arm","flutter":"git"},{"target":"macos","os":"macos-26-intel"}]'
+            TARGETS='[{"target":"linux","os":"ubuntu-latest"},{"target":"linux-rpm","os":"ubuntu-latest"},{"target":"linux-arm64","os":"ubuntu-24.04-arm","flutter":"git"},{"target":"windows","os":"windows-latest"},{"target":"windows-arm64","os":"windows-11-arm","flutter":"git"},{"target":"macos","os":"macos-26-intel"}]'
           else
             TARGETS='[{"target":"linux","os":"ubuntu-latest"}]'
           fi
@@ -133,7 +133,7 @@ jobs:
         if: startsWith(matrix.target, 'linux')
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev libblkid-dev liblzma-dev zip
+          sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev libblkid-dev liblzma-dev zip rpm
 
       - name: Build Linux package
         if: startsWith(matrix.target, 'linux')
@@ -157,8 +157,13 @@ jobs:
             echo "Expected Linux build output at $BUNDLE is missing" >&2
             exit 1
           fi
-          tar -czf "$ARTIFACTS_DIR/smpico-linux-$OUT_ARCH.tar.gz" -C "$BUNDLE" .
-          (cd "$BUNDLE" && zip -r "$ARTIFACTS_DIR/smpico-linux-$OUT_ARCH.zip" . >/dev/null)
+          cp -a tools "$BUNDLE/"
+          if [ "${{ matrix.target }}" = "linux-rpm" ]; then
+            bash scripts/build-rpm.sh "$BUNDLE" "$ARTIFACTS_DIR/smpico-linux-$OUT_ARCH.rpm" "$VERSION" "$BUILD_NUMBER"
+          else
+            tar -czf "$ARTIFACTS_DIR/smpico-linux-$OUT_ARCH.tar.gz" -C "$BUNDLE" .
+            (cd "$BUNDLE" && zip -r "$ARTIFACTS_DIR/smpico-linux-$OUT_ARCH.zip" . >/dev/null)
+          fi
 
       - name: Build Windows package
         if: startsWith(matrix.target, 'windows')
@@ -183,6 +188,7 @@ jobs:
             echo "Expected Windows build output at $RELEASE_DIR is missing" >&2
             exit 1
           fi
+          cp -a tools "$RELEASE_DIR/"
           powershell -NoProfile -Command \
             "Compress-Archive -Path '$(cygpath -w "$RELEASE_DIR")\\*' -DestinationPath '$(cygpath -w "$ARTIFACTS_DIR/smpico-windows-$OUT_ARCH.zip")' -Force"
 
@@ -201,6 +207,7 @@ jobs:
             echo "Expected macOS build output at $APP is missing" >&2
             exit 1
           fi
+          cp -a tools "$APP/Contents/Resources/"
           # Re-sign ad-hoc after packaging so the bundle stays runnable.
           codesign --force --deep --sign - "$APP"
           (cd "$(dirname "$APP")" && zip -r "$ARTIFACTS_DIR/smpico-macos-arm64.zip" "smpico.app" >/dev/null)

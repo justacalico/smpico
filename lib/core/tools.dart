@@ -15,12 +15,25 @@ class Tools {
 
   static String get _ext => Platform.isWindows ? '.exe' : '';
 
-  Future<Directory> _dir() => AppPaths.tools();
+  Future<List<Directory>> _dirs() async {
+    final dirs = <Directory>[await AppPaths.tools()];
+    final exeDir = p.dirname(Platform.resolvedExecutable);
+    dirs.add(Directory(p.join(exeDir, 'tools')));
+    if (Platform.isMacOS) {
+      final contents = p.dirname(exeDir);
+      if (p.basename(contents) == 'Contents') {
+        dirs.add(Directory(p.join(contents, 'Resources', 'tools')));
+      }
+    }
+    final seen = <String>{};
+    return dirs.where((d) => seen.add(d.path)).toList();
+  }
 
   Future<String?> _find(String name) async {
-    final t = await _dir();
-    final local = File(p.join(t.path, name));
-    if (await local.exists()) return local.path;
+    for (final dir in await _dirs()) {
+      final local = File(p.join(dir.path, name));
+      if (await local.exists()) return local.path;
+    }
     final found = await _which(name);
     return found;
   }
@@ -46,33 +59,37 @@ class Tools {
   Future<String?> adb() => _find('adb$_ext');
 
   Future<String?> scrcpy() async {
-    final t = await _dir();
-    for (final cand in ['scrcpy$_ext', 'scrcpy/scrcpy$_ext']) {
-      final f = File(p.join(t.path, cand));
-      if (await f.exists()) return f.path;
+    for (final dir in await _dirs()) {
+      for (final cand in ['scrcpy$_ext', 'scrcpy/scrcpy$_ext']) {
+        final f = File(p.join(dir.path, cand));
+        if (await f.exists()) return f.path;
+      }
     }
     return _which('scrcpy$_ext');
   }
 
   Future<String?> java() async {
-    final t = await _dir();
-    final bundled = File(p.join(t.path, 'java', 'bin', 'java$_ext'));
-    if (await bundled.exists()) return bundled.path;
+    for (final dir in await _dirs()) {
+      final bundled = File(p.join(dir.path, 'java', 'bin', 'java$_ext'));
+      if (await bundled.exists()) return bundled.path;
+    }
     return _which('java$_ext');
   }
 
   Future<String?> keytool() async {
-    final t = await _dir();
-    final bundled = File(p.join(t.path, 'java', 'bin', 'keytool$_ext'));
-    if (await bundled.exists()) return bundled.path;
+    for (final dir in await _dirs()) {
+      final bundled = File(p.join(dir.path, 'java', 'bin', 'keytool$_ext'));
+      if (await bundled.exists()) return bundled.path;
+    }
     return _which('keytool$_ext');
   }
 
   Future<String?> unrar() async {
-    final t = await _dir();
-    for (final n in ['UnRAR$_ext', 'unrar$_ext', 'unrar/UnRAR$_ext']) {
-      final f = File(p.join(t.path, n));
-      if (await f.exists()) return f.path;
+    for (final dir in await _dirs()) {
+      for (final n in ['UnRAR$_ext', 'unrar$_ext', 'unrar/UnRAR$_ext']) {
+        final f = File(p.join(dir.path, n));
+        if (await f.exists()) return f.path;
+      }
     }
     return _which('unrar');
   }
@@ -80,25 +97,27 @@ class Tools {
   Future<String?> sevenZip() => _which(Platform.isWindows ? '7z.exe' : '7z');
 
   Future<File?> _jar(String name) async {
-    final t = await _dir();
-    for (final cand in [
-      name,
-      'apktool/$name',
-      'signer/$name',
-      'overport/$name',
-    ]) {
-      final f = File(p.join(t.path, cand));
-      if (await f.exists()) return f;
+    for (final dir in await _dirs()) {
+      for (final cand in [
+        name,
+        'apktool/$name',
+        'signer/$name',
+        'overport/$name',
+      ]) {
+        final f = File(p.join(dir.path, cand));
+        if (await f.exists()) return f;
+      }
     }
     return null;
   }
 
   Future<File?> apktoolJar() async {
-    final t = await _dir();
-    for (final n in const ['apktool_2.12.1.jar', 'apktool.jar']) {
-      for (final cand in [n, 'apktool/$n']) {
-        final f = File(p.join(t.path, cand));
-        if (await f.exists()) return f;
+    for (final dir in await _dirs()) {
+      for (final n in const ['apktool_2.12.1.jar', 'apktool.jar']) {
+        for (final cand in [n, 'apktool/$n']) {
+          final f = File(p.join(dir.path, cand));
+          if (await f.exists()) return f;
+        }
       }
     }
     return null;
