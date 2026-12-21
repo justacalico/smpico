@@ -374,6 +374,14 @@ class TranslationsRu with BaseTranslations<AppLocale, Translations> implements T
 	@override String get confirmRemoveDownloadHint => 'Предупреждать, что удаление незавершённой загрузки удаляет её частичный файл';
 	@override String get logCopied => 'Ошибка и журнал скопированы в буфер обмена';
 	@override String get retry => 'Повторить';
+	@override String get onHeadsetInstallsDirectly => 'На шлеме APK устанавливаются напрямую через Android. Пересборка, подпись и подмена установщика недоступны.';
+	@override String get androidInstallPermissionNeeded => 'Android должен разрешить SMPico устанавливать приложения. Откройте настройки, разрешите установку и запустите её снова.';
+	@override String get androidStoragePermissionNeeded => 'Для файлов кэша игр нужен доступ к хранилищу. Откройте настройки, разрешите доступ и запустите установку снова.';
+	@override String get allowAccess => 'Разрешить';
+	@override String get onDevice => 'На шлеме';
+	@override String get androidDataCacheUnavailable => 'Android не позволяет SMPico копировать файлы в Android/data на этой системе. Установите версию с OBB или скопируйте данные другим способом.';
+	@override String get selectAPKArchiveOrFolder => 'Выберите APK, архив или папку';
+	@override String get useChooseFilesButtons => 'Используйте кнопки выбора файлов или папки выше';
 }
 
 /// The flat map containing all translations for locale <ru>.
@@ -715,6 +723,14 @@ extension on TranslationsRu {
 			'confirmRemoveDownloadHint' => 'Предупреждать, что удаление незавершённой загрузки удаляет её частичный файл',
 			'logCopied' => 'Ошибка и журнал скопированы в буфер обмена',
 			'retry' => 'Повторить',
+			'onHeadsetInstallsDirectly' => 'На шлеме APK устанавливаются напрямую через Android. Пересборка, подпись и подмена установщика недоступны.',
+			'androidInstallPermissionNeeded' => 'Android должен разрешить SMPico устанавливать приложения. Откройте настройки, разрешите установку и запустите её снова.',
+			'androidStoragePermissionNeeded' => 'Для файлов кэша игр нужен доступ к хранилищу. Откройте настройки, разрешите доступ и запустите установку снова.',
+			'allowAccess' => 'Разрешить',
+			'onDevice' => 'На шлеме',
+			'androidDataCacheUnavailable' => 'Android не позволяет SMPico копировать файлы в Android/data на этой системе. Установите версию с OBB или скопируйте данные другим способом.',
+			'selectAPKArchiveOrFolder' => 'Выберите APK, архив или папку',
+			'useChooseFilesButtons' => 'Используйте кнопки выбора файлов или папки выше',
 			_ => null,
 		};
 	}

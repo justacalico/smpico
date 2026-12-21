@@ -1037,6 +1037,30 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	/// en: 'Retry'
 	String get retry => 'Retry';
+
+	/// en: 'On-device mode installs APKs directly with Android. Repack, signing and installer spoofing are not available.'
+	String get onHeadsetInstallsDirectly => 'On-device mode installs APKs directly with Android. Repack, signing and installer spoofing are not available.';
+
+	/// en: 'Android must allow SMPico to install apps. Open settings, allow it, then start the install again.'
+	String get androidInstallPermissionNeeded => 'Android must allow SMPico to install apps. Open settings, allow it, then start the install again.';
+
+	/// en: 'Storage access is needed for game cache files. Open settings, allow it, then start the install again.'
+	String get androidStoragePermissionNeeded => 'Storage access is needed for game cache files. Open settings, allow it, then start the install again.';
+
+	/// en: 'Allow access'
+	String get allowAccess => 'Allow access';
+
+	/// en: 'On-device'
+	String get onDevice => 'On-device';
+
+	/// en: 'Android does not allow SMPico to copy files into Android/data on this system. Install a version that uses OBB, or copy the data files with another tool.'
+	String get androidDataCacheUnavailable => 'Android does not allow SMPico to copy files into Android/data on this system. Install a version that uses OBB, or copy the data files with another tool.';
+
+	/// en: 'Choose an APK, archive or folder'
+	String get selectAPKArchiveOrFolder => 'Choose an APK, archive or folder';
+
+	/// en: 'Use the Choose files or Choose folder buttons above'
+	String get useChooseFilesButtons => 'Use the Choose files or Choose folder buttons above';
 }
 
 /// The flat map containing all translations for locale <en>.
@@ -1378,6 +1402,14 @@ extension on Translations {
 			'confirmRemoveDownloadHint' => 'Warn that removing an unfinished download deletes its partial file',
 			'logCopied' => 'Error and log copied to clipboard',
 			'retry' => 'Retry',
+			'onHeadsetInstallsDirectly' => 'On-device mode installs APKs directly with Android. Repack, signing and installer spoofing are not available.',
+			'androidInstallPermissionNeeded' => 'Android must allow SMPico to install apps. Open settings, allow it, then start the install again.',
+			'androidStoragePermissionNeeded' => 'Storage access is needed for game cache files. Open settings, allow it, then start the install again.',
+			'allowAccess' => 'Allow access',
+			'onDevice' => 'On-device',
+			'androidDataCacheUnavailable' => 'Android does not allow SMPico to copy files into Android/data on this system. Install a version that uses OBB, or copy the data files with another tool.',
+			'selectAPKArchiveOrFolder' => 'Choose an APK, archive or folder',
+			'useChooseFilesButtons' => 'Use the Choose files or Choose folder buttons above',
 			_ => null,
 		};
 	}

@@ -2,8 +2,105 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'android_bridge.dart';
 import 'log.dart';
 import 'tools.dart';
+
+bool get runningOnHeadset => AndroidBridge.instance.active;
+
+ProcessResult _processOk([Object stdout = '']) =>
+    ProcessResult(0, 0, stdout, '');
+
+Future<void> _copyLocalPath(String source, String destination) async {
+  final srcType = await FileSystemEntity.type(source);
+  if (srcType == FileSystemEntityType.notFound) {
+    throw StateError('File not found: $source');
+  }
+  if (source == destination) return;
+  if (srcType == FileSystemEntityType.directory) {
+    final dest = Directory(destination);
+    await dest.create(recursive: true);
+    await for (final entry in Directory(source).list()) {
+      await _copyLocalPath(
+        entry.path,
+        '${destination.replaceAll(RegExp(r'/+$'), '')}/${entry.path.split(Platform.pathSeparator).last}',
+      );
+    }
+    return;
+  }
+  var target = destination;
+  if (await FileSystemEntity.isDirectory(destination)) {
+    final name = source.split(Platform.pathSeparator).last;
+    target = '$destination${Platform.pathSeparator}$name';
+    if (source == target) return;
+  }
+  await File(target).parent.create(recursive: true);
+  await File(source).copy(target);
+}
+
+String? _firstQuoted(String cmd) {
+  final args = _quotedArgs(cmd);
+  return args.isEmpty ? null : args.first;
+}
+
+List<String> _quotedArgs(String cmd) {
+  final args = <String>[];
+  var i = 0;
+  while (i < cmd.length) {
+    final start = cmd.indexOf("'", i);
+    if (start < 0) break;
+    final value = StringBuffer();
+    i = start + 1;
+    while (i < cmd.length) {
+      if (cmd[i] != "'") {
+        value.write(cmd[i]);
+        i++;
+        continue;
+      }
+      if (i + 3 < cmd.length &&
+          cmd[i + 1] == r'\' &&
+          cmd[i + 2] == "'" &&
+          cmd[i + 3] == "'") {
+        value.write("'");
+        i += 4;
+        continue;
+      }
+      i++;
+      break;
+    }
+    args.add(value.toString());
+  }
+  return args;
+}
+
+String _lsMode(FileSystemEntityType type) =>
+    type == FileSystemEntityType.directory ? 'drwxrwxr-x' : '-rw-rw----';
+
+String _lsDate(DateTime value) {
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${value.year}-${two(value.month)}-${two(value.day)} '
+      '${two(value.hour)}:${two(value.minute)}';
+}
+
+Future<(int, List<(int, String)>)> _localDiskUsage(
+  FileSystemEntity entity,
+) async {
+  if (entity is File) {
+    final size = await entity.length();
+    return (size, [(size, entity.path)]);
+  }
+  var total = 0;
+  final rows = <(int, String)>[];
+  if (entity is Directory) {
+    await for (final child in entity.list()) {
+      final childUsage = await _localDiskUsage(child);
+      total += childUsage.$1;
+      rows.addAll(childUsage.$2);
+    }
+  }
+  rows.add((total, entity.path));
+  return (total, rows);
+}
 
 String shellQuote(String value) => "'${value.replaceAll("'", "'\\''")}'";
 
@@ -64,7 +161,7 @@ class Adb {
     return _adbPath;
   }
 
-  Future<bool> get available async => await _adb() != null;
+  Future<bool> get available async => runningOnHeadset || await _adb() != null;
 
   List<String> _base() {
     final a = <String>[];
@@ -100,10 +197,85 @@ class Adb {
   Future<String> shell(
     String cmd, {
     Duration timeout = const Duration(seconds: 30),
-  }) => out(_base() + ['shell', cmd], timeout: timeout);
+  }) {
+    if (runningOnHeadset) return _localShell(cmd);
+    return out(_base() + ['shell', cmd], timeout: timeout);
+  }
+
+  Future<String> _localShell(String cmd) async {
+    if (cmd.startsWith('ls -la ')) {
+      final path = _firstQuoted(cmd);
+      if (path == null) return '__NOENT__';
+      final dir = Directory(path);
+      if (!await dir.exists()) return '__NOENT__';
+      final rows = <String>[];
+      await for (final entry in dir.list()) {
+        final stat = await entry.stat();
+        final name = entry.path.split('/').last;
+        rows.add(
+          '${_lsMode(stat.type)} 1 root root ${stat.size} '
+          '${_lsDate(stat.modified)} $name',
+        );
+      }
+      return rows.join('\n');
+    }
+    if (cmd.startsWith('mkdir -p ')) {
+      final path = _firstQuoted(cmd);
+      if (path != null) await Directory(path).create(recursive: true);
+      return '';
+    }
+    if (cmd.startsWith('mv ')) {
+      final args = _quotedArgs(cmd);
+      if (args.length >= 2) {
+        await FileSystemEntity.type(args[0]).then((type) async {
+          if (type == FileSystemEntityType.directory) {
+            await Directory(args[0]).rename(args[1]);
+          } else {
+            await File(args[0]).rename(args[1]);
+          }
+        });
+      }
+      return '';
+    }
+    if (cmd.startsWith('rm -rf ')) {
+      final path = _firstQuoted(cmd);
+      if (path != null) {
+        final type = await FileSystemEntity.type(path);
+        if (type == FileSystemEntityType.directory) {
+          await Directory(path).delete(recursive: true);
+        } else if (type != FileSystemEntityType.notFound) {
+          await File(path).delete();
+        }
+      }
+      return '';
+    }
+    if (cmd.startsWith('[ -d ')) {
+      final path = _firstQuoted(cmd);
+      return path != null && await Directory(path).exists() ? 'yes' : 'no';
+    }
+    if (cmd.startsWith('du -ak ')) {
+      final path = _firstQuoted(cmd);
+      if (path == null) return '';
+      final type = await FileSystemEntity.type(path);
+      if (type == FileSystemEntityType.notFound) return '';
+      final entity = type == FileSystemEntityType.directory
+          ? Directory(path)
+          : File(path);
+      final sizes = (await _localDiskUsage(entity)).$2;
+      sizes.sort((a, b) => b.$1.compareTo(a.$1));
+      final limitMatch = RegExp(r'head -(\d+)').firstMatch(cmd);
+      final limit = int.tryParse(limitMatch?.group(1) ?? '') ?? sizes.length;
+      return sizes
+          .take(limit)
+          .map((e) => '${(e.$1 / 1024).ceil()}\t${e.$2}')
+          .join('\n');
+    }
+    throw StateError('adb shell is not available on the headset');
+  }
 
   /// Returns (serial, status) pairs from `adb devices`.
   Future<List<(String, String)>> devices() async {
+    if (runningOnHeadset) return [('on-device', 'device')];
     final s = await out(['devices']);
     final out2 = <(String, String)>[];
     for (final line in const LineSplitter().convert(s)) {
@@ -152,6 +324,14 @@ class Adb {
   }
 
   Future<String> packageVersion(String pkg) async {
+    if (runningOnHeadset) {
+      try {
+        final info = await AndroidBridge.instance.packageInfo(pkg);
+        return '${info['versionName'] ?? ''}';
+      } catch (_) {
+        return '';
+      }
+    }
     final s = await shell(
       'dumpsys package ${shellQuote(pkg)} | grep -m1 versionName',
     );
@@ -177,13 +357,25 @@ class Adb {
     String local,
     String remote, {
     Duration timeout = const Duration(minutes: 30),
-  }) => run(_base() + ['push', local, remote], timeout: timeout);
+  }) async {
+    if (runningOnHeadset) {
+      await _copyLocalPath(local, remote);
+      return _processOk();
+    }
+    return run(_base() + ['push', local, remote], timeout: timeout);
+  }
 
   Future<ProcessResult> pull(
     String remote,
     String local, {
     Duration timeout = const Duration(minutes: 30),
-  }) => run(_base() + ['pull', remote, local], timeout: timeout);
+  }) async {
+    if (runningOnHeadset) {
+      await _copyLocalPath(remote, local);
+      return _processOk();
+    }
+    return run(_base() + ['pull', remote, local], timeout: timeout);
+  }
 
   /// pm install with optional extra flags (e.g. -i com.picovr.store).
   /// Push an APK then `pm install` it on the device — used for paths
@@ -193,6 +385,11 @@ class Adb {
     String? installer,
     bool grantAll = true,
   }) async {
+    if (runningOnHeadset) {
+      final res = await AndroidBridge.instance.installApk(localApk);
+      if (res['success'] == true) return 'Success';
+      return '${res['message'] ?? 'Install failed'}';
+    }
     const tmp = '/data/local/tmp/_smpico_install.apk';
     await push(localApk, tmp, timeout: const Duration(minutes: 10));
     var cmd = 'pm install -r';
@@ -202,7 +399,12 @@ class Adb {
     return shell(cmd, timeout: const Duration(minutes: 15));
   }
 
-  Future<String> uninstall(String pkg, {bool forUser = false}) {
+  Future<String> uninstall(String pkg, {bool forUser = false}) async {
+    if (runningOnHeadset) {
+      final res = await AndroidBridge.instance.uninstallPackage(pkg);
+      if (res['success'] == true) return 'Success';
+      return '${res['message'] ?? 'Uninstall failed'}';
+    }
     final q = shellQuote(pkg);
     return shell(
       forUser ? 'pm uninstall -k --user 0 $q' : 'pm uninstall $q',
@@ -210,28 +412,63 @@ class Adb {
     );
   }
 
-  Future<List<String>> listPackages({bool thirdPartyOnly = true}) =>
-      shell(thirdPartyOnly ? 'pm list packages -3' : 'pm list packages').then(
-        (s) =>
-            const LineSplitter()
-                .convert(s)
-                .map((l) => l.replaceFirst('package:', '').trim())
-                .where((l) => l.isNotEmpty)
-                .toList()
-              ..sort(),
-      );
+  Future<List<String>> listPackages({bool thirdPartyOnly = true}) async {
+    if (runningOnHeadset) {
+      final packages = await AndroidBridge.instance.listPackages();
+      return [for (final package in packages) '${package['packageName'] ?? ''}']
+          .where((e) => e.isNotEmpty)
+          .toList()
+        ..sort();
+    }
+    final s = await shell(
+      thirdPartyOnly ? 'pm list packages -3' : 'pm list packages',
+    );
+    return const LineSplitter()
+        .convert(s)
+        .map((l) => l.replaceFirst('package:', '').trim())
+        .where((l) => l.isNotEmpty)
+        .toList()
+      ..sort();
+  }
 
   Future<void> tcpip() => run(_base() + ['tcpip', '5555']);
 
   Future<String> connect(String addr) =>
       out(['connect', '$addr:5555'], timeout: const Duration(seconds: 15));
 
-  Future<void> reboot() => shell('reboot');
+  Future<void> reboot() {
+    if (runningOnHeadset) {
+      throw StateError('Reboot is not available on the headset');
+    }
+    return shell('reboot');
+  }
 
-  Future<void> shutdown() => shell('reboot -p');
+  Future<void> shutdown() {
+    if (runningOnHeadset) {
+      throw StateError('Shutdown is not available on the headset');
+    }
+    return shell('reboot -p');
+  }
 
   Future<DeviceInfo> details() async {
     final d = DeviceInfo();
+    if (runningOnHeadset) {
+      final native = await AndroidBridge.instance.deviceInfo();
+      d.serial = '${native['serial'] ?? 'on-device'}';
+      d.wifi = false;
+      d.product = '${native['product'] ?? ''}';
+      d.model = '${native['model'] ?? d.product}';
+      d.firmware = '${native['firmware'] ?? ''}';
+      d.displayId = '${native['displayId'] ?? ''}';
+      d.oemState = '';
+      d.matrixVersion = '${native['matrixVersion'] ?? ''}';
+      d.batteryPct = (native['batteryPct'] as num?)?.round() ?? -1;
+      d.charging = native['charging'] == true;
+      d.freeBytes = (native['freeBytes'] as num?)?.round() ?? 0;
+      d.totalBytes = (native['totalBytes'] as num?)?.round() ?? 0;
+      d.uptimeSec = (native['uptimeSec'] as num?)?.round() ?? 0;
+      return d;
+    }
     d.serial = device ?? '';
     d.wifi = d.serial.contains(':');
     d.product = await getProp('ro.product.name');
@@ -282,13 +519,33 @@ class Adb {
 
   /// Pull the launcher icon for a package as PNG bytes (best effort):
   /// finds the APK path, extracts the icon resource.
-  Future<String?> packageApkPath(String pkg) async {
+  Future<List<String>> packageApkPaths(String pkg) async {
+    if (runningOnHeadset) {
+      final info = await AndroidBridge.instance.packageInfo(pkg);
+      final paths = [
+        for (final path in (info['apkPaths'] as List?) ?? const []) '$path',
+      ];
+      if (paths.isNotEmpty) return paths;
+      final path = '${info['apkPath'] ?? ''}';
+      return path.isEmpty ? [] : [path];
+    }
     final s = await shell('pm path ${shellQuote(pkg)}');
-    final m = RegExp(r'package:(/[^\s]+\.apk)').firstMatch(s);
-    return m?.group(1);
+    return RegExp(r'package:(/[^\s]+\.apk)')
+        .allMatches(s)
+        .map((m) => m.group(1)!)
+        .toList();
+  }
+
+  Future<String?> packageApkPath(String pkg) async {
+    final paths = await packageApkPaths(pkg);
+    return paths.isEmpty ? null : paths.first;
   }
 
   Future<String> launchApp(String pkg) async {
+    if (runningOnHeadset) {
+      await AndroidBridge.instance.launchPackage(pkg);
+      return 'Success';
+    }
     final act = await shell(
       "cmd package resolve-activity --brief ${shellQuote(pkg)} 2>/dev/null | tail -1",
     );

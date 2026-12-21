@@ -371,6 +371,14 @@ class TranslationsZhCn with BaseTranslations<AppLocale, Translations> implements
 	@override String get confirmRemoveDownloadHint => '提醒删除未完成的下载会同时删除其部分文件';
 	@override String get logCopied => '错误和日志已复制到剪贴板';
 	@override String get retry => '重试';
+	@override String get onHeadsetInstallsDirectly => '设备端模式会通过 Android 直接安装 APK。重打包、签名和安装器伪装不可用。';
+	@override String get androidInstallPermissionNeeded => 'Android 需要允许 SMPico 安装应用。请打开设置并允许，然后重新开始安装。';
+	@override String get androidStoragePermissionNeeded => '游戏缓存文件需要存储访问权限。请打开设置并允许，然后重新开始安装。';
+	@override String get allowAccess => '允许访问';
+	@override String get onDevice => '本机';
+	@override String get androidDataCacheUnavailable => 'Android 不允许 SMPico 在此系统上复制 Android/data 文件。请安装使用 OBB 的版本，或用其他工具复制数据文件。';
+	@override String get selectAPKArchiveOrFolder => '选择 APK、压缩包或文件夹';
+	@override String get useChooseFilesButtons => '使用上方的选择文件或选择文件夹按钮';
 }
 
 /// The flat map containing all translations for locale <zh-CN>.
@@ -712,6 +720,14 @@ extension on TranslationsZhCn {
 			'confirmRemoveDownloadHint' => '提醒删除未完成的下载会同时删除其部分文件',
 			'logCopied' => '错误和日志已复制到剪贴板',
 			'retry' => '重试',
+			'onHeadsetInstallsDirectly' => '设备端模式会通过 Android 直接安装 APK。重打包、签名和安装器伪装不可用。',
+			'androidInstallPermissionNeeded' => 'Android 需要允许 SMPico 安装应用。请打开设置并允许，然后重新开始安装。',
+			'androidStoragePermissionNeeded' => '游戏缓存文件需要存储访问权限。请打开设置并允许，然后重新开始安装。',
+			'allowAccess' => '允许访问',
+			'onDevice' => '本机',
+			'androidDataCacheUnavailable' => 'Android 不允许 SMPico 在此系统上复制 Android/data 文件。请安装使用 OBB 的版本，或用其他工具复制数据文件。',
+			'selectAPKArchiveOrFolder' => '选择 APK、压缩包或文件夹',
+			'useChooseFilesButtons' => '使用上方的选择文件或选择文件夹按钮',
 			_ => null,
 		};
 	}

@@ -13,7 +13,9 @@ class AppPaths {
   /// ~/Library/Application Support/SMPico on macOS.
   static Future<Directory> root() async {
     if (_root != null) return _root!;
-    if (Platform.isWindows) {
+    if (Platform.isAndroid) {
+      _root = await getApplicationSupportDirectory();
+    } else if (Platform.isWindows) {
       _root = Directory(r'C:\ProgramData\smpico');
     } else if (Platform.isMacOS) {
       _root = Directory(

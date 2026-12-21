@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import 'adb.dart';
+import 'android_bridge.dart';
 import 'axml.dart';
 import 'devices.dart';
 import 'downloads.dart';
@@ -96,6 +97,12 @@ class Installer extends ChangeNotifier {
     InstallOptions opts, {
     DownloadJob? fromDownload,
   }) {
+    if (runningOnHeadset) {
+      opts.method = InstallMethod.direct;
+      opts.packageSuffix = '';
+      opts.newKey = false;
+      opts.storeInstaller = false;
+    }
     dlog('install queued: $displayName ($sourcePath, ${opts.method.name})');
     final job = InstallJob(sourcePath, displayName, opts)
       ..fromDownload = fromDownload;
@@ -241,7 +248,9 @@ class Installer extends ChangeNotifier {
 
       // ---- pick method ----
       var method = job.options.method;
-      if (method == InstallMethod.auto) {
+      if (runningOnHeadset) {
+        method = InstallMethod.direct;
+      } else if (method == InstallMethod.auto) {
         final info = Devices.instance.info;
         if (info != null && (info.matrixCracked || info.isPhoenixOvs)) {
           method = InstallMethod.direct; // clean install
@@ -255,7 +264,7 @@ class Installer extends ChangeNotifier {
 
       // ---- required tools check ----
       final missing = <String>[];
-      if (method == InstallMethod.repack) {
+      if (!runningOnHeadset && method == InstallMethod.repack) {
         if (await Tools.instance.java() == null) missing.add('java');
         if (await Tools.instance.apktoolJar() == null) {
           missing.add('apktool_2.12.1.jar');
@@ -299,6 +308,13 @@ class Installer extends ChangeNotifier {
 
       // ---- install ----
       job.setStage('Installing on headset', .75);
+      if (runningOnHeadset) {
+        final access = await AndroidBridge.instance.permissionsStatus();
+        if (!access.install) {
+          await AndroidBridge.instance.openInstallSettings();
+          throw StateError(t.androidInstallPermissionNeeded);
+        }
+      }
       var res = await Adb.instance.installOnDevice(
         apkToInstall,
         installer: job.options.storeInstaller ? 'com.picovr.store' : null,
@@ -328,6 +344,16 @@ class Installer extends ChangeNotifier {
       // ---- cache ----
       if (cacheDir != null) {
         job.setStage('Copying game cache', .85);
+        if (runningOnHeadset) {
+          final dest = job.cacheDest ?? 'Android/obb';
+          if (!await AndroidBridge.instance.canWritePath('/sdcard/$dest')) {
+            if (dest == 'Android/data') {
+              throw StateError(t.androidDataCacheUnavailable);
+            }
+            await AndroidBridge.instance.openStorageSettings();
+            throw StateError(t.androidStoragePermissionNeeded);
+          }
+        }
         if (!await _pushCache(job, cacheDir)) return; // cancelled
       }
 

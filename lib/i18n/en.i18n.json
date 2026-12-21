@@ -332,5 +332,13 @@
   "confirmRemoveDownload": "Ask before removing a download",
   "confirmRemoveDownloadHint": "Warn that removing an unfinished download deletes its partial file",
   "logCopied": "Error and log copied to clipboard",
-  "retry": "Retry"
+  "retry": "Retry",
+  "onHeadsetInstallsDirectly": "On-device mode installs APKs directly with Android. Repack, signing and installer spoofing are not available.",
+  "androidInstallPermissionNeeded": "Android must allow SMPico to install apps. Open settings, allow it, then start the install again.",
+  "androidStoragePermissionNeeded": "Storage access is needed for game cache files. Open settings, allow it, then start the install again.",
+  "allowAccess": "Allow access",
+  "onDevice": "On-device",
+  "androidDataCacheUnavailable": "Android does not allow SMPico to copy files into Android/data on this system. Install a version that uses OBB, or copy the data files with another tool.",
+  "selectAPKArchiveOrFolder": "Choose an APK, archive or folder",
+  "useChooseFilesButtons": "Use the Choose files or Choose folder buttons above"
 }

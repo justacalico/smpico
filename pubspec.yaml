@@ -1,5 +1,5 @@
 name: smpico
-description: "SMPico — Pico VR headset companion for Windows, macOS and Linux."
+description: "SMPico, a Pico VR headset companion for Windows, macOS, Linux and Android."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -51,6 +51,7 @@ dependencies:
   slang: ^4.19.2
   slang_flutter: ^4.19.0
   package_info_plus: ^10.2.2
+  koni_archive: 0.9.0
 
 dev_dependencies:
   flutter_test:

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import 'adb.dart';
+import 'android_bridge.dart';
 import 'paths.dart';
 
 class PackageEntry {
@@ -100,6 +101,23 @@ class Packages extends ChangeNotifier {
   Future<void> _loadLabels() async {
     final todo = items.where((e) => e.label.isEmpty).toList();
     if (todo.isEmpty) return;
+    if (runningOnHeadset) {
+      try {
+        final native = await AndroidBridge.instance.listPackages();
+        final byName = {
+          for (final item in native) '${item['packageName'] ?? ''}': item,
+        };
+        for (final entry in todo) {
+          final item = byName[entry.name];
+          if (item == null) continue;
+          entry.label = '${item['label'] ?? ''}';
+          entry.sizeBytes = (item['sizeBytes'] as num?)?.round() ?? 0;
+        }
+        await _rebuildKeys();
+      } catch (_) {}
+      notifyListeners();
+      return;
+    }
     final cmd = StringBuffer();
     for (final e in todo) {
       cmd.writeln(
@@ -167,6 +185,12 @@ class Packages extends ChangeNotifier {
   }
 
   Future<bool> _extractIcon(String pkg, File out) async {
+    if (runningOnHeadset) {
+      final icon = await AndroidBridge.instance.packageIcon(pkg);
+      if (icon == null) return false;
+      await out.writeAsBytes(icon, flush: true);
+      return true;
+    }
     final apkPath = await Adb.instance.packageApkPath(pkg);
     if (apkPath == null) return false;
     final tmp = File(
@@ -233,12 +257,9 @@ class Packages extends ChangeNotifier {
   /// Save the APK(s) of a package to a PC folder.
   Future<String> saveApk(String pkg, Directory target) async {
     await target.create(recursive: true);
-    final paths = await Adb.instance.shell('pm path ${shellQuote(pkg)}');
+    final paths = await Adb.instance.packageApkPaths(pkg);
     var saved = 0;
-    for (final line in const LineSplitter().convert(paths)) {
-      final m = RegExp(r'package:(/.+\.apk)').firstMatch(line);
-      if (m == null) continue;
-      final remote = m.group(1)!;
+    for (final remote in paths) {
       final name = p.posix.basename(remote);
       final r = await Adb.instance.pull(remote, p.join(target.path, name));
       if (r.exitCode == 0) saved++;
@@ -267,6 +288,13 @@ class Packages extends ChangeNotifier {
   }
 
   Future<List<String>> permissions(String pkg) async {
+    if (runningOnHeadset) {
+      final info = await AndroidBridge.instance.packageInfo(pkg);
+      return [
+        for (final permission in (info['permissions'] as List?) ?? const [])
+          '$permission',
+      ]..sort();
+    }
     final s = await Adb.instance.shell(
       'dumpsys package ${shellQuote(pkg)} | grep -E "requested permissions" -A200 | grep android.permission | head -60',
     );
@@ -278,7 +306,12 @@ class Packages extends ChangeNotifier {
     return names.toList()..sort();
   }
 
-  Future<void> grantAll(String pkg) => Adb.instance.grantAllPermissions(pkg);
+  Future<void> grantAll(String pkg) {
+    if (runningOnHeadset) {
+      throw StateError('Changing permissions is not available on the headset');
+    }
+    return Adb.instance.grantAllPermissions(pkg);
+  }
 
   /// Report: headset info + packages + install history + logs.
   Future<File> createReport() async {
