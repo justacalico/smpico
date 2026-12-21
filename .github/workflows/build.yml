@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       build_all:
-        description: 'Build all targets (linux, linux-rpm, linux-arm64, linux-arm64-rpm, windows, windows-arm64, macos)'
+        description: 'Build all targets (linux, linux-rpm, linux-arm64, linux-arm64-rpm, windows, windows-arm64, macos, android)'
         type: boolean
         default: true
       create_release:
@@ -58,7 +58,7 @@ jobs:
             BUILD_ALL="true"
           fi
           if [ "$BUILD_ALL" = "true" ]; then
-            TARGETS='[{"target":"linux","os":"ubuntu-latest"},{"target":"linux-rpm","os":"ubuntu-latest"},{"target":"linux-arm64","os":"ubuntu-24.04-arm","flutter":"git"},{"target":"linux-arm64-rpm","os":"ubuntu-24.04-arm","flutter":"git"},{"target":"windows","os":"windows-latest"},{"target":"windows-arm64","os":"windows-11-arm","flutter":"git"},{"target":"macos","os":"macos-26-intel"}]'
+            TARGETS='[{"target":"linux","os":"ubuntu-latest"},{"target":"linux-rpm","os":"ubuntu-latest"},{"target":"linux-arm64","os":"ubuntu-24.04-arm","flutter":"git"},{"target":"linux-arm64-rpm","os":"ubuntu-24.04-arm","flutter":"git"},{"target":"windows","os":"windows-latest"},{"target":"windows-arm64","os":"windows-11-arm","flutter":"git"},{"target":"macos","os":"macos-26-intel"},{"target":"android","os":"ubuntu-latest"}]'
           else
             TARGETS='[{"target":"linux","os":"ubuntu-latest"}]'
           fi
@@ -200,6 +200,40 @@ jobs:
           cp -a tools "$RELEASE_DIR/"
           powershell -NoProfile -Command \
             "Compress-Archive -Path '$(cygpath -w "$RELEASE_DIR")\\*' -DestinationPath '$(cygpath -w "$ARTIFACTS_DIR/smpico-windows-$OUT_ARCH.zip")' -Force"
+
+      - name: Prepare Android signing
+        if: matrix.target == 'android'
+        env:
+          ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+        run: |
+          if [ -n "$ANDROID_UPLOAD_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+            cat > android/key.properties <<EOF
+          storeFile=upload-keystore.jks
+          storePassword=$ANDROID_UPLOAD_KEYSTORE_PASSWORD
+          keyAlias=$ANDROID_UPLOAD_KEY_ALIAS
+          keyPassword=$ANDROID_UPLOAD_KEY_PASSWORD
+          EOF
+          fi
+
+      - name: Build Android package
+        if: matrix.target == 'android'
+        run: |
+          set -euo pipefail
+          ARTIFACTS_DIR="$GITHUB_WORKSPACE/artifacts"
+          mkdir -p "$ARTIFACTS_DIR"
+          flutter config --no-analytics >/dev/null
+          flutter pub get
+          flutter build apk --release --target-platform=android-arm64 --build-name="$VERSION" --build-number="$BUILD_NUMBER"
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          if [ ! -f "$APK" ]; then
+            echo "Expected Android build output at $APK is missing" >&2
+            exit 1
+          fi
+          cp "$APK" "$ARTIFACTS_DIR/smpico-android.apk"
 
       - name: Build macOS package
         if: startsWith(matrix.target, 'macos')
