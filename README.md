@@ -37,7 +37,7 @@ Prebuilt packages are on the
 [releases page](https://gitlab.com/HttpAnimations/smpico/-/releases):
 
 - Windows: x86_64 and ARM64 `.zip`
-- Linux: x86_64 and ARM64 `.tar.gz` / `.zip`, x86_64 `.rpm`
+- Linux: x86_64 and ARM64 `.tar.gz` / `.zip` / `.rpm`
 - macOS: Apple Silicon `.dmg` / `.zip`
 
 ## Building

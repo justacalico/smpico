@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       build_all:
-        description: 'Build all targets (linux, linux-arm64, windows, windows-arm64, macos)'
+        description: 'Build all targets (linux, linux-rpm, linux-arm64, linux-arm64-rpm, windows, windows-arm64, macos)'
         type: boolean
         default: true
       create_release:
@@ -58,7 +58,7 @@ jobs:
             BUILD_ALL="true"
           fi
           if [ "$BUILD_ALL" = "true" ]; then
-            TARGETS='[{"target":"linux","os":"ubuntu-latest"},{"target":"linux-rpm","os":"ubuntu-latest"},{"target":"linux-arm64","os":"ubuntu-24.04-arm","flutter":"git"},{"target":"windows","os":"windows-latest"},{"target":"windows-arm64","os":"windows-11-arm","flutter":"git"},{"target":"macos","os":"macos-26-intel"}]'
+            TARGETS='[{"target":"linux","os":"ubuntu-latest"},{"target":"linux-rpm","os":"ubuntu-latest"},{"target":"linux-arm64","os":"ubuntu-24.04-arm","flutter":"git"},{"target":"linux-arm64-rpm","os":"ubuntu-24.04-arm","flutter":"git"},{"target":"windows","os":"windows-latest"},{"target":"windows-arm64","os":"windows-11-arm","flutter":"git"},{"target":"macos","os":"macos-26-intel"}]'
           else
             TARGETS='[{"target":"linux","os":"ubuntu-latest"}]'
           fi
@@ -123,11 +123,14 @@ jobs:
           set -euo pipefail
           git clone --depth 1 --branch "${{ env.FLUTTER_VERSION }}" https://github.com/flutter/flutter.git "$HOME/flutter-sdk"
           echo "$HOME/flutter-sdk/bin" >> "$GITHUB_PATH"
-          if [ "${{ matrix.target }}" = "linux-arm64" ]; then
-            "$HOME/flutter-sdk/bin/flutter" precache --linux
-          else
-            "$HOME/flutter-sdk/bin/flutter" precache --windows
-          fi
+          case "${{ matrix.target }}" in
+            linux*)
+              "$HOME/flutter-sdk/bin/flutter" precache --linux
+              ;;
+            *)
+              "$HOME/flutter-sdk/bin/flutter" precache --windows
+              ;;
+          esac
 
       - name: Install Linux build dependencies
         if: startsWith(matrix.target, 'linux')
@@ -145,25 +148,31 @@ jobs:
           flutter pub get
           flutter config --enable-linux-desktop
           flutter build linux --release --build-name="$VERSION" --build-number="$BUILD_NUMBER"
-          if [ "${{ matrix.target }}" = "linux-arm64" ]; then
-            LINUX_ARCH=arm64
-            OUT_ARCH=arm64
-          else
-            LINUX_ARCH=x64
-            OUT_ARCH=x86_64
-          fi
+          case "${{ matrix.target }}" in
+            linux-arm64*)
+              LINUX_ARCH=arm64
+              OUT_ARCH=arm64
+              ;;
+            *)
+              LINUX_ARCH=x64
+              OUT_ARCH=x86_64
+              ;;
+          esac
           BUNDLE="build/linux/$LINUX_ARCH/release/bundle"
           if [ ! -d "$BUNDLE" ]; then
             echo "Expected Linux build output at $BUNDLE is missing" >&2
             exit 1
           fi
           cp -a tools "$BUNDLE/"
-          if [ "${{ matrix.target }}" = "linux-rpm" ]; then
-            bash scripts/build-rpm.sh "$BUNDLE" "$ARTIFACTS_DIR/smpico-linux-$OUT_ARCH.rpm" "$VERSION" "$BUILD_NUMBER"
-          else
-            tar -czf "$ARTIFACTS_DIR/smpico-linux-$OUT_ARCH.tar.gz" -C "$BUNDLE" .
-            (cd "$BUNDLE" && zip -r "$ARTIFACTS_DIR/smpico-linux-$OUT_ARCH.zip" . >/dev/null)
-          fi
+          case "${{ matrix.target }}" in
+            *-rpm)
+              bash scripts/build-rpm.sh "$BUNDLE" "$ARTIFACTS_DIR/smpico-linux-$OUT_ARCH.rpm" "$VERSION" "$BUILD_NUMBER"
+              ;;
+            *)
+              tar -czf "$ARTIFACTS_DIR/smpico-linux-$OUT_ARCH.tar.gz" -C "$BUNDLE" .
+              (cd "$BUNDLE" && zip -r "$ARTIFACTS_DIR/smpico-linux-$OUT_ARCH.zip" . >/dev/null)
+              ;;
+          esac
 
       - name: Build Windows package
         if: startsWith(matrix.target, 'windows')
