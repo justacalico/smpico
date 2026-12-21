@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/adb.dart';
+import '../core/android_bridge.dart';
 import '../core/catalog.dart';
 import '../core/devices.dart';
 import '../core/downloads.dart';
@@ -63,8 +65,7 @@ class _PicoLandPageState extends State<PicoLandPage> {
   void _onScroll() {
     if (!_scroll.hasClients) return;
     if (_visible < _total &&
-        _scroll.position.pixels >
-            _scroll.position.maxScrollExtent - 400) {
+        _scroll.position.pixels > _scroll.position.maxScrollExtent - 400) {
       setState(() => _visible += _pageSize);
     }
   }
@@ -108,12 +109,12 @@ class _PicoLandPageState extends State<PicoLandPage> {
     if (d != _lastDone) {
       _lastDone = d;
       if (Devices.instance.info != null) {
-      // refresh notifies synchronously — defer past the initial build or
-      // listeners on sibling pages get a setState-during-build crash
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (Devices.instance.info != null) Packages.instance.refresh();
-      });
-    }
+        // refresh notifies synchronously — defer past the initial build or
+        // listeners on sibling pages get a setState-during-build crash
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (Devices.instance.info != null) Packages.instance.refresh();
+        });
+      }
     }
   }
 
@@ -280,13 +281,12 @@ class _PicoLandPageState extends State<PicoLandPage> {
                 GridView.builder(
                   key: const PageStorageKey('picolandGrid'),
                   controller: _scroll,
-                  gridDelegate:
-                      const SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: 170,
-                        childAspectRatio: 0.68,
-                        crossAxisSpacing: 10,
-                        mainAxisSpacing: 10,
-                      ),
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 170,
+                    childAspectRatio: 0.68,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
+                  ),
                   itemCount: _visible,
                   itemBuilder: (_, i) => _GameCard(
                     game: games[i],
@@ -806,7 +806,7 @@ class _GameDetailsState extends State<_GameDetails> {
                         SizedBox(
                           width: double.infinity,
                           child: EZButton(
-                            t.downloadToPC,
+                            runningOnHeadset ? t.download : t.downloadToPC,
                             onPressed: g.links.isEmpty
                                 ? null
                                 : () => _download(context, g, install: false),
@@ -1060,6 +1060,17 @@ class _GameDetailsState extends State<_GameDetails> {
     required bool install,
     InstallOptions? opts,
   }) async {
+    if (install && runningOnHeadset) {
+      final access = await AndroidBridge.instance.permissionsStatus();
+      if (!access.install) {
+        await AndroidBridge.instance.openInstallSettings();
+        if (context.mounted) {
+          toast(context, t.androidInstallPermissionNeeded);
+        }
+        return;
+      }
+    }
+    if (!context.mounted) return;
     if (install && _isInstalled(g)) {
       final yes = await showDialog<bool>(
         context: context,
@@ -1081,7 +1092,8 @@ class _GameDetailsState extends State<_GameDetails> {
           ],
         ),
       );
-      if (yes != true || !context.mounted) return;
+      if (yes != true) return;
+      if (!context.mounted) return;
     }
     final link = g.bestDownloadLinkFor(cachedUrls: _cachedUrls);
     if (link == null) {

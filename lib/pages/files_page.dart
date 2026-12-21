@@ -5,10 +5,12 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/adb.dart';
 import '../core/devices.dart';
 import '../core/remote_files.dart';
 import '../i18n.dart';
 import '../theme.dart';
+import '../widgets/android_access.dart';
 import '../widgets/common.dart';
 
 class FilesPage extends StatefulWidget {
@@ -133,18 +135,24 @@ class _FilesPageState extends State<FilesPage> {
                 tooltip: t.createAFolderCtrlShiftN,
                 onPressed: connected ? () => _newFolder(fm) : null,
               ),
-              EZIconButton(
-                Icons.upload_file,
-                tooltip: t.uploadFiles,
-                onPressed: connected ? _uploadFiles : null,
-              ),
-              EZIconButton(
-                Icons.drive_folder_upload,
-                tooltip: t.uploadFolder,
-                onPressed: connected ? _uploadFolder : null,
-              ),
+              if (!runningOnHeadset) ...[
+                EZIconButton(
+                  Icons.upload_file,
+                  tooltip: t.uploadFiles,
+                  onPressed: connected ? _uploadFiles : null,
+                ),
+                EZIconButton(
+                  Icons.drive_folder_upload,
+                  tooltip: t.uploadFolder,
+                  onPressed: connected ? _uploadFolder : null,
+                ),
+              ],
             ],
           ),
+          if (runningOnHeadset) ...[
+            const SizedBox(height: 6),
+            const AndroidAccessCard(install: false),
+          ],
           const SizedBox(height: 6),
           // quick access + filter row
           Wrap(
@@ -274,13 +282,15 @@ class _FilesPageState extends State<FilesPage> {
               if (_selected.isNotEmpty) ...[
                 Text(t.selected(arg1: _selected.length), style: EZText.hint),
                 const SizedBox(width: 8),
-                EZButton(
-                  t.download,
-                  height: 28,
-                  fontSize: 11,
-                  onPressed: _downloadSelected,
-                ),
-                const SizedBox(width: 4),
+                if (!runningOnHeadset) ...[
+                  EZButton(
+                    t.download,
+                    height: 28,
+                    fontSize: 11,
+                    onPressed: _downloadSelected,
+                  ),
+                  const SizedBox(width: 4),
+                ],
                 EZButton(
                   t.delete,
                   height: 28,
@@ -371,12 +381,13 @@ class _FilesPageState extends State<FilesPage> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  EZIconButton(
-                    Icons.save_alt,
-                    tooltip: t.downloadToPC,
-                    size: 24,
-                    onPressed: () => _download([e]),
-                  ),
+                  if (!runningOnHeadset)
+                    EZIconButton(
+                      Icons.save_alt,
+                      tooltip: t.downloadToPC,
+                      size: 24,
+                      onPressed: () => _download([e]),
+                    ),
                   if (!e.isDir)
                     EZIconButton(
                       Icons.calculate,

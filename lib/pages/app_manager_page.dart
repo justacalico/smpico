@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
+import '../core/adb.dart';
 import '../core/devices.dart';
 import '../core/packages.dart';
 import '../i18n.dart';
@@ -270,16 +271,17 @@ class _PackageRowState extends State<_PackageRow> {
                 ),
         ),
         actions: [
-          EZButton(
-            t.grantAll,
-            onPressed: () {
-              _run(() async {
-                await Packages.instance.grantAll(e.name);
-                return t.grantedOf(arg1: perms.length, arg2: perms.length);
-              });
-              Navigator.pop(context);
-            },
-          ),
+          if (!runningOnHeadset)
+            EZButton(
+              t.grantAll,
+              onPressed: () {
+                _run(() async {
+                  await Packages.instance.grantAll(e.name);
+                  return t.grantedOf(arg1: perms.length, arg2: perms.length);
+                });
+                Navigator.pop(context);
+              },
+            ),
           EZButton(t.close, onPressed: () => Navigator.pop(context)),
         ],
       ),

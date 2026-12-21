@@ -87,7 +87,11 @@ class _DevicePageState extends State<DevicePage> {
               const Spacer(),
               if (d != null)
                 Text(
-                  '${t.serialNumber(arg1: d.serial)}  ·  ${d.wifi ? 'Wi-Fi' : 'USB'}',
+                  '${t.serialNumber(arg1: d.serial)}  ·  ${runningOnHeadset
+                      ? t.onDevice
+                      : d.wifi
+                      ? 'Wi-Fi'
+                      : 'USB'}',
                   style: EZText.hint,
                 ),
             ],
@@ -133,7 +137,11 @@ class _DevicePageState extends State<DevicePage> {
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
                                       _chip(
-                                        d.wifi ? 'Wi-Fi' : 'USB',
+                                        runningOnHeadset
+                                            ? t.onDevice
+                                            : d.wifi
+                                            ? 'Wi-Fi'
+                                            : 'USB',
                                         wifi: d.wifi,
                                       ),
                                       const SizedBox(width: 6),
@@ -147,36 +155,38 @@ class _DevicePageState extends State<DevicePage> {
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 10),
-                            Row(
-                              children: [
-                                _action(
-                                  Icons.camera_alt,
-                                  t.screenshot,
-                                  t.saveAPictureOfWhatTheHeadset,
-                                  _screenshot,
-                                ),
-                                _action(
-                                  Icons.wifi,
-                                  t.wiFiMode,
-                                  t.switchToWiFiThenTheCable,
-                                  () => devs.switchToWifi(),
-                                ),
-                                _action(
-                                  Icons.restart_alt,
-                                  t.reboot,
-                                  t.restartTheHeadset,
-                                  () => Adb.instance.reboot(),
-                                ),
-                                _action(
-                                  Icons.power_settings_new,
-                                  t.shutdown,
-                                  t.turnTheHeadsetOff,
-                                  () => Adb.instance.shutdown(),
-                                  danger: true,
-                                ),
-                              ],
-                            ),
+                            if (!runningOnHeadset) ...[
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  _action(
+                                    Icons.camera_alt,
+                                    t.screenshot,
+                                    t.saveAPictureOfWhatTheHeadset,
+                                    _screenshot,
+                                  ),
+                                  _action(
+                                    Icons.wifi,
+                                    t.wiFiMode,
+                                    t.switchToWiFiThenTheCable,
+                                    () => devs.switchToWifi(),
+                                  ),
+                                  _action(
+                                    Icons.restart_alt,
+                                    t.reboot,
+                                    t.restartTheHeadset,
+                                    () => Adb.instance.reboot(),
+                                  ),
+                                  _action(
+                                    Icons.power_settings_new,
+                                    t.shutdown,
+                                    t.turnTheHeadsetOff,
+                                    () => Adb.instance.shutdown(),
+                                    danger: true,
+                                  ),
+                                ],
+                              ),
+                            ],
                           ],
                         ),
                       );
@@ -242,8 +252,10 @@ class _DevicePageState extends State<DevicePage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   tiles,
-                                  const SizedBox(height: 10),
-                                  SizedBox(height: 320, child: _AdbConsole()),
+                                  if (!runningOnHeadset) ...[
+                                    const SizedBox(height: 10),
+                                    SizedBox(height: 320, child: _AdbConsole()),
+                                  ],
                                 ],
                               ),
                             ],
@@ -260,8 +272,10 @@ class _DevicePageState extends State<DevicePage> {
                               Expanded(child: tiles),
                             ],
                           ),
-                          const SizedBox(height: 10),
-                          Expanded(child: _AdbConsole()),
+                          if (!runningOnHeadset) ...[
+                            const SizedBox(height: 10),
+                            Expanded(child: _AdbConsole()),
+                          ],
                         ],
                       );
                     },
@@ -457,6 +471,32 @@ class _DeviceSelectorState extends State<_DeviceSelector> {
   Widget build(BuildContext context) {
     final devs = Devices.instance;
     final current = Adb.instance.device ?? t.notSelected;
+    if (runningOnHeadset) {
+      return Container(
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: const Color(0xFF262626),
+          border: Border.all(color: EZColors.accent),
+          borderRadius: BorderRadius.circular(19),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            StatusDot(EZColors.accent, size: 8),
+            const SizedBox(width: 8),
+            Text(
+              t.onDevice,
+              style: const TextStyle(
+                color: Color(0xFFE6E6E6),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return PopupMenuButton<String>(
       tooltip: '',
       offset: const Offset(0, 46),
