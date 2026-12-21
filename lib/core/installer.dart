@@ -299,12 +299,28 @@ class Installer extends ChangeNotifier {
 
       // ---- install ----
       job.setStage('Installing on headset', .75);
-      final res = await Adb.instance.installOnDevice(
+      var res = await Adb.instance.installOnDevice(
         apkToInstall,
         installer: job.options.storeInstaller ? 'com.picovr.store' : null,
         grantAll: true,
       );
       job.addLog(res);
+      if (!res.contains('Success') &&
+          res.contains('INSTALL_FAILED_UPDATE_INCOMPATIBLE') &&
+          job.apkInfo != null) {
+        job.addLog(
+          'signature mismatch with the installed copy, removing it and retrying',
+        );
+        final un = await Adb.instance.uninstall(job.apkInfo!.package);
+        job.addLog('uninstall: ${un.trim()}');
+        job.setStage('Installing on headset', .8);
+        res = await Adb.instance.installOnDevice(
+          apkToInstall,
+          installer: job.options.storeInstaller ? 'com.picovr.store' : null,
+          grantAll: true,
+        );
+        job.addLog(res);
+      }
       if (!res.contains('Success')) {
         throw StateError('Install error: $res');
       }
