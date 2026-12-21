@@ -47,6 +47,19 @@ class Devices extends ChangeNotifier {
   }
 
   Future<void> _updateDevices() async {
+    if (runningOnHeadset) {
+      const local = 'on-device';
+      final changed = !listEquals(serials, const [local]);
+      serials = const [local];
+      Adb.instance.device = local;
+      if (changed) notifyListeners();
+      if (DateTime.now().difference(_lastDetails) > detailsEvery ||
+          info == null) {
+        _lastDetails = DateTime.now();
+        await refreshDetails();
+      }
+      return;
+    }
     if (!await Adb.instance.available) {
       if (serials.isNotEmpty || info != null) {
         serials = [];
@@ -112,6 +125,7 @@ class Devices extends ChangeNotifier {
 
   /// Wi-Fi mode: adb tcpip 5555 then connect to the headset's IP.
   Future<bool> switchToWifi() async {
+    if (runningOnHeadset) return false;
     if (info == null || wifiSwitching) return false;
     wifiSwitching = true;
     notifyListeners();
@@ -142,6 +156,7 @@ class Devices extends ChangeNotifier {
   }
 
   Future<void> _keepAwakeTick() async {
+    if (runningOnHeadset) return;
     if (!Settings.instance.get('keep_awake', true) || info == null) return;
     try {
       if (await Adb.instance.isAsleep()) {

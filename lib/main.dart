@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:window_manager/window_manager.dart';
@@ -18,7 +20,8 @@ Future<void> main() async {
   await Settings.instance.init();
   EZColors.applyAccent(Settings.instance.get('accent', 'Green'));
 
-  final window = WindowManager.instance.getCurrent();
+  final desktop = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+  final window = desktop ? WindowManager.instance.getCurrent() : null;
   if (window != null) {
     window.setSize(const Size(1280, 800).toNative(), false);
     window.minimumSize = const Size(560, 480).toNative();

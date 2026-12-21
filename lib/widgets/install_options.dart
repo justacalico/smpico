@@ -1,6 +1,7 @@
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
+import '../core/adb.dart';
 import '../core/installer.dart';
 import '../i18n.dart';
 import '../theme.dart';
@@ -32,6 +33,7 @@ class _InstallOptionsDialogState extends State<_InstallOptionsDialog> {
 
   @override
   Widget build(BuildContext context) {
+    if (runningOnHeadset) o.method = InstallMethod.direct;
     return Dialog(
       backgroundColor: EZColors.panel,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -50,52 +52,60 @@ class _InstallOptionsDialogState extends State<_InstallOptionsDialog> {
                 const SizedBox(height: 14),
                 Text(t.installMethod.toUpperCase(), style: EZText.group),
                 const SizedBox(height: 8),
-                _methodRow(
-                  InstallMethod.auto,
-                  t.auto,
-                  t.pickedFromThePackageAndTheHeadset,
-                ),
-                _methodRow(
-                  InstallMethod.direct,
-                  t.direct,
-                  t.theAPKIsInstalledAsIs,
-                ),
-                _methodRow(
-                  InstallMethod.overport,
-                  t.overport,
-                  t.reSignedWithANewKeyNo,
-                ),
-                _methodRow(
-                  InstallMethod.repack,
-                  t.repack,
-                  t.decompiledPatchedAndBuiltAgain,
-                ),
-                const SizedBox(height: 14),
-                _field(
-                  t.packageSuffix,
-                  t.installsNextToTheOriginalApp,
-                  o.packageSuffix,
-                  (v) => o.packageSuffix = v,
-                ),
-                const SizedBox(height: 8),
-                _check(
-                  t.newSigningKey,
-                  t.aFreshKeyForEveryInstall,
-                  o.newKey,
-                  (v) => setState(() => o.newKey = v),
-                ),
-                _check(
-                  t.keepSDKMetadata,
-                  t.leavePvrSdkVersionAndSimilarIn,
-                  o.keepSdkMeta,
-                  (v) => setState(() => o.keepSdkMeta = v),
-                ),
-                _check(
-                  t.storeInstaller,
-                  t.passIComPicovrStoreToPm,
-                  o.storeInstaller,
-                  (v) => setState(() => o.storeInstaller = v),
-                ),
+                if (runningOnHeadset)
+                  _methodRow(
+                    InstallMethod.direct,
+                    t.direct,
+                    t.theAPKIsInstalledAsIs,
+                  )
+                else ...[
+                  _methodRow(
+                    InstallMethod.auto,
+                    t.auto,
+                    t.pickedFromThePackageAndTheHeadset,
+                  ),
+                  _methodRow(
+                    InstallMethod.direct,
+                    t.direct,
+                    t.theAPKIsInstalledAsIs,
+                  ),
+                  _methodRow(
+                    InstallMethod.overport,
+                    t.overport,
+                    t.reSignedWithANewKeyNo,
+                  ),
+                  _methodRow(
+                    InstallMethod.repack,
+                    t.repack,
+                    t.decompiledPatchedAndBuiltAgain,
+                  ),
+                  const SizedBox(height: 14),
+                  _field(
+                    t.packageSuffix,
+                    t.installsNextToTheOriginalApp,
+                    o.packageSuffix,
+                    (v) => o.packageSuffix = v,
+                  ),
+                  const SizedBox(height: 8),
+                  _check(
+                    t.newSigningKey,
+                    t.aFreshKeyForEveryInstall,
+                    o.newKey,
+                    (v) => setState(() => o.newKey = v),
+                  ),
+                  _check(
+                    t.keepSDKMetadata,
+                    t.leavePvrSdkVersionAndSimilarIn,
+                    o.keepSdkMeta,
+                    (v) => setState(() => o.keepSdkMeta = v),
+                  ),
+                  _check(
+                    t.storeInstaller,
+                    t.passIComPicovrStoreToPm,
+                    o.storeInstaller,
+                    (v) => setState(() => o.storeInstaller = v),
+                  ),
+                ],
                 const SizedBox(height: 14),
                 Text(t.gameCacheOBB.toUpperCase(), style: EZText.group),
                 const SizedBox(height: 8),

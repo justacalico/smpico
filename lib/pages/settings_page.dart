@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../core/adb.dart';
 import '../core/catalog.dart';
 import '../core/downloads.dart';
 import '../core/packages.dart';
@@ -63,33 +64,36 @@ class _SettingsPageState extends State<SettingsPage> {
             t.buttonsHighlightsAndSelectionBatteryAndStatus,
             _accentPicker(),
           ),
-          _switch(
-            t.keepTheHeadsetAwake,
-            t.theHeadsetDoesNotFallAsleepWhile,
-            'keep_awake',
-            true,
-          ),
-          _switch(
-            t.windowsNotifications,
-            t.showPopUpNotificationsAboutInstallsBackups,
-            'notifications',
-            true,
-          ),
-          _section(t.files),
-          _row(
-            t.downloadsFolder,
-            t.archivesAndUnpackedFoldersDownloadedBySMPico,
-            EZButton(
-              t.openFolder,
-              height: 30,
-              onPressed: () async {
-                final d = await AppPaths.downloads();
-                if (context.mounted) {
-                  openExternalUrl(context, Uri.file(d.path).toString());
-                }
-              },
+          if (!runningOnHeadset) ...[
+            _switch(
+              t.keepTheHeadsetAwake,
+              t.theHeadsetDoesNotFallAsleepWhile,
+              'keep_awake',
+              true,
             ),
-          ),
+            _switch(
+              t.windowsNotifications,
+              t.showPopUpNotificationsAboutInstallsBackups,
+              'notifications',
+              true,
+            ),
+          ],
+          _section(t.files),
+          if (!runningOnHeadset)
+            _row(
+              t.downloadsFolder,
+              t.archivesAndUnpackedFoldersDownloadedBySMPico,
+              EZButton(
+                t.openFolder,
+                height: 30,
+                onPressed: () async {
+                  final d = await AppPaths.downloads();
+                  if (context.mounted) {
+                    openExternalUrl(context, Uri.file(d.path).toString());
+                  }
+                },
+              ),
+            ),
           _row(
             t.appIconsCache,
             t.namesAndIconsOfHeadsetAppsClear,
@@ -99,20 +103,21 @@ class _SettingsPageState extends State<SettingsPage> {
               onPressed: () => Packages.instance.clearIconCache(),
             ),
           ),
-          _row(
-            t.toolsFolder,
-            '',
-            EZButton(
-              t.openFolder,
-              height: 30,
-              onPressed: () async {
-                final d = await AppPaths.tools();
-                if (context.mounted) {
-                  openExternalUrl(context, Uri.file(d.path).toString());
-                }
-              },
+          if (!runningOnHeadset)
+            _row(
+              t.toolsFolder,
+              '',
+              EZButton(
+                t.openFolder,
+                height: 30,
+                onPressed: () async {
+                  final d = await AppPaths.tools();
+                  if (context.mounted) {
+                    openExternalUrl(context, Uri.file(d.path).toString());
+                  }
+                },
+              ),
             ),
-          ),
           _switch(
             t.deleteAfterInstall,
             t.deleteAfterInstallHint,
@@ -138,38 +143,32 @@ class _SettingsPageState extends State<SettingsPage> {
             Settings.torboxEnabledDefault,
             warning: t.torboxExperimentalNote,
           ),
-          _row(
-            t.torboxApiKey,
-            t.torboxApiKeyHint,
-            _torboxKeyField(),
-          ),
-          _row(
-            t.torboxOnMiss,
-            t.torboxOnMissHint,
-            _torboxOnMissPicker(),
-          ),
-          _section(t.aiAgents),
-          _row(
-            t.mcpServer,
-            t.letsAiAgentsControlSmpicoThrough,
-            Switch(
-              value: Settings.instance.get('mcp_enabled', false),
-              activeThumbColor: EZColors.accent,
-              onChanged: (v) {
-                Settings.instance.set('mcp_enabled', v);
-                McpServer.instance.setEnabled(v);
-                setState(() {});
-              },
+          _row(t.torboxApiKey, t.torboxApiKeyHint, _torboxKeyField()),
+          _row(t.torboxOnMiss, t.torboxOnMissHint, _torboxOnMissPicker()),
+          if (!runningOnHeadset) ...[
+            _section(t.aiAgents),
+            _row(
+              t.mcpServer,
+              t.letsAiAgentsControlSmpicoThrough,
+              Switch(
+                value: Settings.instance.get('mcp_enabled', false),
+                activeThumbColor: EZColors.accent,
+                onChanged: (v) {
+                  Settings.instance.set('mcp_enabled', v);
+                  McpServer.instance.setEnabled(v);
+                  setState(() {});
+                },
+              ),
             ),
-          ),
-          _row(
-            t.mcpAddress,
-            t.pointYourAgentAtThis,
-            SelectableText(
-              McpServer.instance.running ? McpServer.instance.url : '—',
-              style: EZText.hint,
+            _row(
+              t.mcpAddress,
+              t.pointYourAgentAtThis,
+              SelectableText(
+                McpServer.instance.running ? McpServer.instance.url : '—',
+                style: EZText.hint,
+              ),
             ),
-          ),
+          ],
           _section(t.translation),
           _switch(
             t.translateGamePages,
@@ -258,12 +257,14 @@ class _SettingsPageState extends State<SettingsPage> {
               onPressed: _resetAll,
             ),
           ),
-          _section(t.developer),
-          _row(
-            t.report,
-            t.savesEverythingAboutThisSessionHeadsetInfo,
-            EZButton(t.createReport, height: 30, onPressed: _report),
-          ),
+          if (!runningOnHeadset) ...[
+            _section(t.developer),
+            _row(
+              t.report,
+              t.savesEverythingAboutThisSessionHeadsetInfo,
+              EZButton(t.createReport, height: 30, onPressed: _report),
+            ),
+          ],
           const SizedBox(height: 24),
         ],
       ),
@@ -275,12 +276,7 @@ class _SettingsPageState extends State<SettingsPage> {
     child: Text(t.toUpperCase(), style: EZText.group),
   );
 
-  Widget _row(
-    String label,
-    String hint,
-    Widget trailing, {
-    String? warning,
-  }) {
+  Widget _row(String label, String hint, Widget trailing, {String? warning}) {
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -541,7 +537,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 obscureText: true,
                 enableSuggestions: false,
                 autocorrect: false,
-                style: const TextStyle(fontSize: 12, color: EZColors.textBright),
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: EZColors.textBright,
+                ),
                 decoration: InputDecoration(
                   isDense: true,
                   hintText: '••••••••',

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'core/adb.dart';
 import 'core/downloads.dart';
 import 'core/installer.dart';
 import 'i18n.dart';
@@ -28,7 +29,7 @@ final navItems = <NavItem>[
   NavItem(Icons.download, 'Install', const InstallPage()),
   NavItem(Icons.apps, 'App Manager', const AppManagerPage()),
   NavItem(Icons.folder, 'File Manager', const FilesPage()),
-  NavItem(Icons.cast, 'Stream', const StreamPage()),
+  if (!runningOnHeadset) NavItem(Icons.cast, 'Stream', const StreamPage()),
   NavItem(Icons.videogame_asset, 'PicoLand Games', const PicoLandPage()),
   NavItem(Icons.settings, 'Settings', const SettingsPage()),
 ];
@@ -142,37 +143,43 @@ class TitleBar extends StatelessWidget {
               letterSpacing: 0.6,
             ),
           ),
-          Expanded(child: DragToMoveArea(child: const SizedBox.expand())),
+          Expanded(
+            child: runningOnHeadset
+                ? const SizedBox.expand()
+                : DragToMoveArea(child: const SizedBox.expand()),
+          ),
           _TitleBtn(
             icon: Icons.notifications_none,
             tooltip: t.notifications,
             onTap: () => _showNotifications(context),
           ),
-          _TitleBtn(
-            icon: Icons.remove,
-            tooltip: t.min,
-            onTap: () => WindowManager.instance.getCurrent()?.minimize(),
-          ),
-          _TitleBtn(
-            icon: Icons.crop_square,
-            tooltip: t.max,
-            onTap: () {
-              final window = WindowManager.instance.getCurrent();
-              if (window == null) return;
-              if (window.isMaximized) {
-                window.unmaximize();
-              } else {
-                window.maximize();
-              }
-            },
-          ),
-          _TitleBtn(
-            icon: Icons.close,
-            tooltip: t.exit,
-            hover: EZColors.exitHover,
-            press: EZColors.exitPressed,
-            onTap: () => WindowManager.instance.getCurrent()?.close(),
-          ),
+          if (!runningOnHeadset) ...[
+            _TitleBtn(
+              icon: Icons.remove,
+              tooltip: t.min,
+              onTap: () => WindowManager.instance.getCurrent()?.minimize(),
+            ),
+            _TitleBtn(
+              icon: Icons.crop_square,
+              tooltip: t.max,
+              onTap: () {
+                final window = WindowManager.instance.getCurrent();
+                if (window == null) return;
+                if (window.isMaximized) {
+                  window.unmaximize();
+                } else {
+                  window.maximize();
+                }
+              },
+            ),
+            _TitleBtn(
+              icon: Icons.close,
+              tooltip: t.exit,
+              hover: EZColors.exitHover,
+              press: EZColors.exitPressed,
+              onTap: () => WindowManager.instance.getCurrent()?.close(),
+            ),
+          ],
         ],
       ),
     );

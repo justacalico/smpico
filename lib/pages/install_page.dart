@@ -3,11 +3,13 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/adb.dart';
 import '../core/devices.dart';
 import '../core/downloads.dart';
 import '../core/installer.dart';
 import '../i18n.dart';
 import '../theme.dart';
+import '../widgets/android_access.dart';
 import '../widgets/common.dart';
 import '../widgets/download_widgets.dart';
 import '../widgets/install_options.dart';
@@ -42,9 +44,9 @@ class _InstallPageState extends State<InstallPage> {
   }
 
   Future<void> _pickFiles() async {
-    const group = XTypeGroup(
+    final group = XTypeGroup(
       label: 'Installers',
-      extensions: ['apk', 'zip', '7z', 'rar', '001'],
+      extensions: const ['apk', 'zip', '7z', 'rar', '001'],
     );
     final files = await openFiles(acceptedTypeGroups: [group]);
     for (final f in files) {
@@ -110,52 +112,60 @@ class _InstallPageState extends State<InstallPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
-                Text(t.mode.toUpperCase(), style: EZText.group),
-                const SizedBox(height: 6),
-                _ModeSegment(
-                  auto: _options.method == InstallMethod.auto,
-                  onChanged: (a) => setState(
-                    () => _options.method = a
-                        ? InstallMethod.auto
-                        : InstallMethod.repack,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _options.method == InstallMethod.auto
-                      ? t.smpicoPicksTheMethodItselfMatrix9
-                      : t.eachOptionIsChosenByHand,
-                  style: EZText.hint,
-                ),
-                if (Devices.instance.info?.matrixCracked == true ||
-                    Devices.instance.info?.isPhoenixOvs == true)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      t.onThisHeadsetMatrix999,
-                      style: EZText.hint.copyWith(color: EZColors.accent),
+                if (runningOnHeadset) ...[
+                  const SizedBox(height: 14),
+                  Text(t.onHeadsetInstallsDirectly, style: EZText.hint),
+                  const SizedBox(height: 8),
+                  const AndroidAccessCard(install: true),
+                ] else ...[
+                  const SizedBox(height: 14),
+                  Text(t.mode.toUpperCase(), style: EZText.group),
+                  const SizedBox(height: 6),
+                  _ModeSegment(
+                    auto: _options.method == InstallMethod.auto,
+                    onChanged: (a) => setState(
+                      () => _options.method = a
+                          ? InstallMethod.auto
+                          : InstallMethod.repack,
                     ),
                   ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Text(t.installSettings, style: EZText.section),
-                    const Spacer(),
-                    EZButton(
-                      _options.method == InstallMethod.auto
-                          ? t.auto2
-                          : t.manualOptions,
-                      height: 28,
-                      fontSize: 11,
-                      icon: Icons.settings,
-                      tooltip: t.downloadWithInstallSettingsMethodCacheSigning,
-                      onPressed: _openOptions,
+                  const SizedBox(height: 8),
+                  Text(
+                    _options.method == InstallMethod.auto
+                        ? t.smpicoPicksTheMethodItselfMatrix9
+                        : t.eachOptionIsChosenByHand,
+                    style: EZText.hint,
+                  ),
+                  if (Devices.instance.info?.matrixCracked == true ||
+                      Devices.instance.info?.isPhoenixOvs == true)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        t.onThisHeadsetMatrix999,
+                        style: EZText.hint.copyWith(color: EZColors.accent),
+                      ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(t.appliesToTheNextFilesYouAdd, style: EZText.hint),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Text(t.installSettings, style: EZText.section),
+                      const Spacer(),
+                      EZButton(
+                        _options.method == InstallMethod.auto
+                            ? t.auto2
+                            : t.manualOptions,
+                        height: 28,
+                        fontSize: 11,
+                        icon: Icons.settings,
+                        tooltip:
+                            t.downloadWithInstallSettingsMethodCacheSigning,
+                        onPressed: _openOptions,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(t.appliesToTheNextFilesYouAdd, style: EZText.hint),
+                ],
                 if (!connected) ...[
                   const SizedBox(height: 14),
                   Container(
@@ -238,7 +248,9 @@ class _InstallPageState extends State<InstallPage> {
                                 const SizedBox(height: 12),
                                 Text(
                                   connected
-                                      ? t.dropAnAPKArchiveOrFolderHere
+                                      ? runningOnHeadset
+                                            ? t.selectAPKArchiveOrFolder
+                                            : t.dropAnAPKArchiveOrFolderHere
                                       : t.connectAHeadsetToInstall,
                                   style: const TextStyle(
                                     color: EZColors.textBright,
@@ -248,7 +260,9 @@ class _InstallPageState extends State<InstallPage> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  t.dropFilesAnywhereOnThisPage,
+                                  runningOnHeadset
+                                      ? t.useChooseFilesButtons
+                                      : t.dropFilesAnywhereOnThisPage,
                                   style: EZText.hint,
                                 ),
                               ],
@@ -558,7 +572,10 @@ class _DownloadCard extends StatelessWidget {
                     Text(
                       downloadStateText(j),
                       style: TextStyle(
-                        color: downloadStateColor(j, activeColor: EZColors.warn),
+                        color: downloadStateColor(
+                          j,
+                          activeColor: EZColors.warn,
+                        ),
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                       ),

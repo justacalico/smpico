@@ -1,12 +1,13 @@
 # SMPico
 
-Desktop app for PICO VR headsets. Installs games and apps over adb, manages
-the headset's packages and files, streams the view through scrcpy, and
-downloads games from the PicoLand catalog.
+PICO VR headset companion. Installs games and apps, manages packages and
+files, streams the view through scrcpy, and downloads games from the PicoLand
+catalog.
 
 ![SMPico](test/goldens/shell_main.png)
 
-Windows, macOS and Linux. Built with Flutter.
+Windows, macOS, Linux and Android. Built with Flutter. The Android build runs
+directly on the headset; adb-only tools are hidden there.
 
 ## Features
 
