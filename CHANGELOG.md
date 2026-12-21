@@ -2,6 +2,10 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v1.2.4 - 2026-12-21
+
+- - -
+
 ## v1.2.3 - 2026-12-21
 
 - - -
