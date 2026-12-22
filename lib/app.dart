@@ -161,7 +161,7 @@ class TitleBar extends StatelessWidget {
       child: Row(
         children: [
           const SizedBox(width: 12),
-          Icon(Icons.headset, size: 16, color: EZColors.accent),
+          Image.asset('assets/icons/smpico.png', width: 16, height: 16),
           const SizedBox(width: 8),
           const Text(
             'SMPico',
