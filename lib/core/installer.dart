@@ -18,6 +18,13 @@ import '../settings.dart';
 
 enum InstallMethod { auto, direct, overport, repack }
 
+bool isSignatureConflict(String installResult) {
+  final s = installResult.toUpperCase();
+  return s.contains('INSTALL_FAILED_UPDATE_INCOMPATIBLE') ||
+      s.contains('INSTALL_FAILED_INVALID_SIGNATURE') ||
+      s.contains('INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES');
+}
+
 class InstallOptions {
   InstallMethod method;
   String packageSuffix;
@@ -321,13 +328,14 @@ class Installer extends ChangeNotifier {
         grantAll: true,
       );
       job.addLog(res);
+      final installedPackage = job.apkInfo?.package ?? '';
       if (!res.contains('Success') &&
-          res.contains('INSTALL_FAILED_UPDATE_INCOMPATIBLE') &&
-          job.apkInfo != null) {
+          isSignatureConflict(res) &&
+          installedPackage.isNotEmpty) {
         job.addLog(
           'signature mismatch with the installed copy, removing it and retrying',
         );
-        final un = await Adb.instance.uninstall(job.apkInfo!.package);
+        final un = await Adb.instance.uninstall(installedPackage);
         job.addLog('uninstall: ${un.trim()}');
         job.setStage('Installing on headset', .8);
         res = await Adb.instance.installOnDevice(
