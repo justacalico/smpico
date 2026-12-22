@@ -20,25 +20,6 @@ class ApkInfo {
   List<String> permissions = [];
 }
 
-class _Reader {
-  final ByteData d;
-  int p = 0;
-  _Reader(this.d);
-  int u16() {
-    final v = d.getUint16(p, Endian.little);
-    p += 2;
-    return v;
-  }
-
-  int u32() {
-    final v = d.getUint32(p, Endian.little);
-    p += 4;
-    return v;
-  }
-
-  void skip(int n) => p += n;
-}
-
 /// All entry names in the apk's central directory — cheap, no extraction.
 List<String> apkEntryNames(File apk) {
   final raf = apk.openSync();
@@ -69,8 +50,9 @@ List<String> apkEntryNames(File apk) {
       if (hd.getUint32(0, Endian.little) != 0x02014b50) break;
       final nlen = hd.getUint16(28, Endian.little);
       final elen = hd.getUint16(30, Endian.little);
+      final clen = hd.getUint16(32, Endian.little);
       names.add(utf8.decode(raf.readSync(nlen)));
-      off += 46 + nlen + elen;
+      off += 46 + nlen + elen + clen;
     }
     return names;
   } catch (e) {
@@ -114,8 +96,9 @@ Uint8List _apkEntry(File apk, String name) {
       final elen = hd.getUint16(30, Endian.little);
       final nameBytes = raf.readSync(nlen);
       final fname = utf8.decode(nameBytes);
+      final clen = hd.getUint16(32, Endian.little);
       final localOff = hd.getUint32(42, Endian.little);
-      off += 46 + nlen + elen;
+      off += 46 + nlen + elen + clen;
       if (fname != name) continue;
       raf.setPositionSync(localOff);
       final lh = raf.readSync(30);
@@ -147,98 +130,115 @@ ApkInfo parseApk(File apk) {
   return info;
 }
 
-void _parseManifest(Uint8List data, ApkInfo info) {
-  final r = _Reader(ByteData.sublistView(data));
-  if (r.u32() != 0x00080003) return; // AXML magic
-  r.u32(); // file size
+List<String> _readStringPool(Uint8List data, int chunkStart, int headerSize) {
+  final d = ByteData.sublistView(data);
+  if (headerSize < 28 || chunkStart + headerSize > data.length) return [];
+  final count = d.getUint32(chunkStart + 8, Endian.little);
+  final flags = d.getUint32(chunkStart + 16, Endian.little);
+  final stringsStart = d.getUint32(chunkStart + 20, Endian.little);
+  final isUtf8 = (flags & 0x100) != 0;
+  final offsetsAt = chunkStart + headerSize;
+  final stringsBase = chunkStart + stringsStart;
   final strings = <String>[];
-  final resIds = <int>[];
-
-  while (r.p < data.length - 8) {
-    final type = r.u16();
-    r.u16(); // header size
-    final chunkSize = r.u32();
-    final chunkEnd = (r.p - 8) + chunkSize;
-    switch (type) {
-      case 0x0001: // string pool
-        final count = r.u32();
-        r.u32(); // style count
-        final flags = r.u32();
-        final isUtf8 = (flags & 0x100) != 0;
-        final stringsStart = r.u32();
-        r.u32();
-        final offsets = List.generate(count, (_) => r.u32());
-        for (final o in offsets) {
-          final base = (r.p - 8) - count * 4 + stringsStart + o;
-          if (isUtf8) {
-            var q = base;
-            var len = data[q++];
-            if (len & 0x80 != 0) len = ((len & 0x7f) << 8) | data[q++];
-            var ulen = data[q++];
-            if (ulen & 0x80 != 0) ulen = ((ulen & 0x7f) << 8) | data[q++];
-            strings.add(utf8.decode(data.sublist(q, q + ulen)));
-          } else {
-            var q = base;
-            var len = data[q] | (data[q + 1] << 8);
-            q += 2;
-            if (len & 0x8000 != 0) {
-              len = ((len & 0x7fff) << 16) | (data[q] | (data[q + 1] << 8));
-            }
-            final u16 = Uint16List(len);
-            for (var i = 0; i < len; i++) {
-              u16[i] = data[q + i * 2] | (data[q + i * 2 + 1] << 8);
-            }
-            strings.add(String.fromCharCodes(u16));
-          }
+  for (var i = 0; i < count; i++) {
+    try {
+      final offset = d.getUint32(offsetsAt + i * 4, Endian.little);
+      var q = stringsBase + offset;
+      if (q < 0 || q >= data.length) {
+        strings.add('');
+        continue;
+      }
+      if (isUtf8) {
+        var u16len = data[q++];
+        if ((u16len & 0x80) != 0) {
+          u16len = ((u16len & 0x7f) << 8) | data[q++];
         }
-        break;
-      case 0x0180: // resource map
-        final n = (chunkSize - 8) ~/ 4;
-        for (var i = 0; i < n; i++) {
-          resIds.add(r.u32());
+        var byteLen = data[q++];
+        if ((byteLen & 0x80) != 0) {
+          byteLen = ((byteLen & 0x7f) << 8) | data[q++];
         }
-        break;
-      case 0x0102: // start element
-        r.u32(); // line
-        r.u32(); // comment
-        r.u32(); // ns
-        final nameIdx = r.u32();
-        final name = nameIdx < strings.length ? strings[nameIdx] : '';
-        r.u32(); // attr start/size
-        final attrCount = r.u16();
-        r.skip(6); // id/class/style idx
-        final attrs = <String, (String, int, Uint8List)>{};
-        for (var i = 0; i < attrCount; i++) {
-          r.u32(); // ns
-          final an = r.u32();
-          final rv = r.u32();
-          r.u16(); // raw value type marker
-          final dataType = data[r.p - 1];
-          final dv = r.u32();
-          final aname = an < strings.length ? strings[an] : '';
-          String sval = '';
-          if (dataType == 3 && rv < strings.length) sval = strings[rv];
-          attrs[aname] = (sval, dv, Uint8List(0));
+        strings.add(
+          utf8.decode(data.sublist(q, q + byteLen), allowMalformed: true),
+        );
+      } else {
+        var len = data[q] | (data[q + 1] << 8);
+        q += 2;
+        if ((len & 0x8000) != 0) {
+          len = ((len & 0x7fff) << 16) | (data[q] | (data[q + 1] << 8));
+          q += 2;
         }
-        if (name == 'manifest') {
-          info.package = attrs['package']?.$1 ?? '';
-          info.versionName = attrs['versionName']?.$1 ?? '';
-          info.versionCode = attrs['versionCode']?.$2 ?? 0;
-        } else if (name == 'application') {
-          final l = attrs['label'];
-          if (l != null) {
-            if (l.$1.isNotEmpty) info.label = l.$1;
-            info.labelRes = l.$2;
-          }
-        } else if (name == 'uses-sdk') {
-          info.minSdk = attrs['minSdkVersion']?.$2 ?? 0;
-          info.targetSdk = attrs['targetSdkVersion']?.$2 ?? 0;
-        } else if (name == 'uses-permission') {
-          final pn = attrs['name']?.$1 ?? '';
-          if (pn.isNotEmpty) info.permissions.add(pn);
+        final u16 = Uint16List(len);
+        for (var n = 0; n < len; n++) {
+          u16[n] = data[q + n * 2] | (data[q + n * 2 + 1] << 8);
         }
-        break;
+        strings.add(String.fromCharCodes(u16));
+      }
+    } catch (_) {
+      strings.add('');
     }
-    if (chunkEnd > r.p) r.p = chunkEnd;
+  }
+  return strings;
+}
+
+void _parseManifest(Uint8List data, ApkInfo info) {
+  if (data.length < 8) return;
+  final d = ByteData.sublistView(data);
+  if (d.getUint32(0, Endian.little) != 0x00080003) return;
+  var strings = <String>[];
+  var p = 8;
+
+  String stringAt(int index) =>
+      index >= 0 && index < strings.length ? strings[index] : '';
+
+  while (p + 8 <= data.length) {
+    final chunkStart = p;
+    final type = d.getUint16(p, Endian.little);
+    final headerSize = d.getUint16(p + 2, Endian.little);
+    final chunkSize = d.getUint32(p + 4, Endian.little);
+    if (chunkSize < 8 || chunkStart + chunkSize > data.length) break;
+
+    if (type == 0x0001) {
+      strings = _readStringPool(data, chunkStart, headerSize);
+    } else if (type == 0x0102 && chunkSize >= 36) {
+      final name = stringAt(d.getUint32(chunkStart + 20, Endian.little));
+      final attributeStart = d.getUint16(chunkStart + 24, Endian.little);
+      final attributeSize = d.getUint16(chunkStart + 26, Endian.little);
+      final attributeCount = d.getUint16(chunkStart + 28, Endian.little);
+      final attrs = <String, (String, int)>{};
+      var ap = chunkStart + 16 + attributeStart;
+      for (var i = 0; i < attributeCount; i++) {
+        if (ap + 20 > chunkStart + chunkSize || attributeSize < 20) break;
+        final attrName = stringAt(d.getUint32(ap + 4, Endian.little));
+        final rawValue = d.getUint32(ap + 8, Endian.little);
+        final dataType = data[ap + 15];
+        final value = d.getUint32(ap + 16, Endian.little);
+        var stringValue = '';
+        if (dataType == 3) {
+          final index = rawValue != 0xffffffff ? rawValue : value;
+          stringValue = stringAt(index);
+        }
+        attrs[attrName] = (stringValue, value);
+        ap += attributeSize;
+      }
+
+      if (name == 'manifest') {
+        info.package = attrs['package']?.$1 ?? '';
+        info.versionName = attrs['versionName']?.$1 ?? '';
+        info.versionCode = attrs['versionCode']?.$2 ?? 0;
+      } else if (name == 'application') {
+        final label = attrs['label'];
+        if (label != null) {
+          if (label.$1.isNotEmpty) info.label = label.$1;
+          info.labelRes = label.$2;
+        }
+      } else if (name == 'uses-sdk') {
+        info.minSdk = attrs['minSdkVersion']?.$2 ?? 0;
+        info.targetSdk = attrs['targetSdkVersion']?.$2 ?? 0;
+      } else if (name == 'uses-permission') {
+        final permission = attrs['name']?.$1 ?? '';
+        if (permission.isNotEmpty) info.permissions.add(permission);
+      }
+    }
+    p = chunkStart + chunkSize;
   }
 }

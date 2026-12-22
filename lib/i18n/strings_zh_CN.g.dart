@@ -183,7 +183,7 @@ class TranslationsZhCn with BaseTranslations<AppLocale, Translations> implements
 	@override String get nativePackage => '原生包';
 	@override String get newFolder => '新建文件夹';
 	@override String get newSigningKey => '新签名密钥';
-	@override String get newVersionsAreDownloadedAndInstalledWithout => '新版本无需安装程序即可下载安装';
+	@override String get newVersionsAreDownloadedAndInstalledWithout => 'SMPico 会在下载并安装新版本前询问';
 	@override String get noDeviceConnected => '未连接设备';
 	@override String get noDescription => '无描述';
 	@override String get noDownloadLinksOpenThePostIn => '无下载链接 — 请在 Telegram 中打开帖子';
@@ -379,6 +379,20 @@ class TranslationsZhCn with BaseTranslations<AppLocale, Translations> implements
 	@override String get androidDataCacheUnavailable => 'Android 不允许 SMPico 在此系统上复制 Android/data 文件。请安装使用 OBB 的版本，或用其他工具复制数据文件。';
 	@override String get selectAPKArchiveOrFolder => '选择 APK、压缩包或文件夹';
 	@override String get useChooseFilesButtons => '使用上方的选择文件或选择文件夹按钮';
+	@override String get later => '稍后';
+	@override String get viewRelease => '查看发布页';
+	@override String get updateReady => '更新已就绪';
+	@override String get downloadingUpdate => '正在下载更新';
+	@override String get installingUpdate => '正在安装更新';
+	@override String get updateFailed => '更新失败';
+	@override String updateDownloadProgress({required Object arg1}) => '正在下载更新：${arg1}%';
+	@override String get updateReadyBody => '更新已就绪。现在安装吗？';
+	@override String get updateInstallingBody => '正在准备更新。请保持 SMPico 打开。';
+	@override String get updateNoAsset => '此平台暂时没有可用的更新包。你可以从发布页手动下载。';
+	@override String get updateAutomaticUnavailable => '此安装目录无法自动更新。你可以从发布页手动下载更新。';
+	@override String get updateChecksumMismatch => '下载的更新校验和不一致。请重新下载。';
+	@override String get updateAvailableBody => '现在下载并安装吗？桌面版 SMPico 会关闭以完成更新，然后重新打开。';
+	@override String get installUpdate => '安装更新';
 }
 
 /// The flat map containing all translations for locale <zh-CN>.
@@ -534,7 +548,7 @@ extension on TranslationsZhCn {
 			'nativePackage' => '原生包',
 			'newFolder' => '新建文件夹',
 			'newSigningKey' => '新签名密钥',
-			'newVersionsAreDownloadedAndInstalledWithout' => '新版本无需安装程序即可下载安装',
+			'newVersionsAreDownloadedAndInstalledWithout' => 'SMPico 会在下载并安装新版本前询问',
 			'noDeviceConnected' => '未连接设备',
 			'noDescription' => '无描述',
 			'noDownloadLinksOpenThePostIn' => '无下载链接 — 请在 Telegram 中打开帖子',
@@ -728,6 +742,20 @@ extension on TranslationsZhCn {
 			'androidDataCacheUnavailable' => 'Android 不允许 SMPico 在此系统上复制 Android/data 文件。请安装使用 OBB 的版本，或用其他工具复制数据文件。',
 			'selectAPKArchiveOrFolder' => '选择 APK、压缩包或文件夹',
 			'useChooseFilesButtons' => '使用上方的选择文件或选择文件夹按钮',
+			'later' => '稍后',
+			'viewRelease' => '查看发布页',
+			'updateReady' => '更新已就绪',
+			'downloadingUpdate' => '正在下载更新',
+			'installingUpdate' => '正在安装更新',
+			'updateFailed' => '更新失败',
+			'updateDownloadProgress' => ({required Object arg1}) => '正在下载更新：${arg1}%',
+			'updateReadyBody' => '更新已就绪。现在安装吗？',
+			'updateInstallingBody' => '正在准备更新。请保持 SMPico 打开。',
+			'updateNoAsset' => '此平台暂时没有可用的更新包。你可以从发布页手动下载。',
+			'updateAutomaticUnavailable' => '此安装目录无法自动更新。你可以从发布页手动下载更新。',
+			'updateChecksumMismatch' => '下载的更新校验和不一致。请重新下载。',
+			'updateAvailableBody' => '现在下载并安装吗？桌面版 SMPico 会关闭以完成更新，然后重新打开。',
+			'installUpdate' => '安装更新',
 			_ => null,
 		};
 	}

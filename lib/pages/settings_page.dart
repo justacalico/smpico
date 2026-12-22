@@ -15,6 +15,7 @@ import '../i18n.dart';
 import '../settings.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/update_dialog.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -228,21 +229,9 @@ class _SettingsPageState extends State<SettingsPage> {
             t.version,
             Updater.appVersion,
             EZButton(
-              t.checkNow,
+              _updateActionLabel(),
               height: 30,
-              onPressed: () async {
-                await Updater.instance.check();
-                if (!context.mounted) return;
-                final u = Updater.instance;
-                toast(
-                  context,
-                  u.available != null
-                      ? t.smpicoIsAvailable(arg1: u.available!.version)
-                      : u.error != null
-                      ? u.error!
-                      : t.youHaveTheLatestVersion,
-                );
-              },
+              onPressed: _updatesPressed,
             ),
           ),
           _section(t.helpAndReset),
@@ -268,6 +257,43 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 24),
         ],
       ),
+    );
+  }
+
+  String _updateActionLabel() {
+    final updater = Updater.instance;
+    return switch (updater.stage) {
+      UpdateStage.downloading => '${(updater.downloadProgress * 100).round()}%',
+      UpdateStage.ready => t.installUpdate,
+      UpdateStage.available => t.downloadAndInstall,
+      UpdateStage.error when updater.available != null => t.retry,
+      _ => t.checkNow,
+    };
+  }
+
+  Future<void> _updatesPressed() async {
+    final updater = Updater.instance;
+    if (updater.available != null &&
+        updater.stage != UpdateStage.idle &&
+        updater.stage != UpdateStage.checking) {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => const UpdateDialog(),
+      );
+      return;
+    }
+    await updater.check();
+    if (!mounted) return;
+    if (updater.available != null) {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => const UpdateDialog(),
+      );
+      return;
+    }
+    toast(
+      context,
+      updater.error != null ? updater.error! : t.youHaveTheLatestVersion,
     );
   }
 

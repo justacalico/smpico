@@ -61,7 +61,7 @@ class _WelcomeDialogState extends State<WelcomeDialog> {
             children: [
               Row(
                 children: [
-                  Icon(Icons.headset, size: 22, color: EZColors.accent),
+                  Image.asset('assets/icons/smpico.png', width: 22, height: 22),
                   const SizedBox(width: 10),
                   Text(
                     t.welcomeToSMPico,

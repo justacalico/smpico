@@ -183,7 +183,7 @@ class TranslationsRu with BaseTranslations<AppLocale, Translations> implements T
 	@override String get nativePackage => 'Обычный пакет';
 	@override String get newFolder => 'Новая папка';
 	@override String get newSigningKey => 'Новый ключ подписи';
-	@override String get newVersionsAreDownloadedAndInstalledWithout => 'Новые версии скачиваются и устанавливаются без установщика';
+	@override String get newVersionsAreDownloadedAndInstalledWithout => 'SMPico спрашивает перед загрузкой и установкой новой версии';
 	@override String get noDeviceConnected => 'Устройство не подключено';
 	@override String get noDescription => 'Нет описания';
 	@override String get noDownloadLinksOpenThePostIn => 'Ссылок на скачивание нет — откройте пост в Telegram';
@@ -382,6 +382,20 @@ class TranslationsRu with BaseTranslations<AppLocale, Translations> implements T
 	@override String get androidDataCacheUnavailable => 'Android не позволяет SMPico копировать файлы в Android/data на этой системе. Установите версию с OBB или скопируйте данные другим способом.';
 	@override String get selectAPKArchiveOrFolder => 'Выберите APK, архив или папку';
 	@override String get useChooseFilesButtons => 'Используйте кнопки выбора файлов или папки выше';
+	@override String get later => 'Позже';
+	@override String get viewRelease => 'Открыть релиз';
+	@override String get updateReady => 'Обновление готово';
+	@override String get downloadingUpdate => 'Загрузка обновления';
+	@override String get installingUpdate => 'Установка обновления';
+	@override String get updateFailed => 'Ошибка обновления';
+	@override String updateDownloadProgress({required Object arg1}) => 'Загрузка обновления: ${arg1}%';
+	@override String get updateReadyBody => 'Обновление готово. Установить его сейчас?';
+	@override String get updateInstallingBody => 'Обновление подготавливается. Не закрывайте SMPico.';
+	@override String get updateNoAsset => 'Для этой платформы пока нет пакета обновления. Его можно скачать вручную на странице релиза.';
+	@override String get updateAutomaticUnavailable => 'Автоматическое обновление недоступно для этой папки установки. Обновление можно скачать вручную на странице релиза.';
+	@override String get updateChecksumMismatch => 'Загруженное обновление не совпало с контрольной суммой. Попробуйте скачать его ещё раз.';
+	@override String get updateAvailableBody => 'Скачать и установить сейчас? На компьютере SMPico закроется для установки и откроется снова.';
+	@override String get installUpdate => 'Установить обновление';
 }
 
 /// The flat map containing all translations for locale <ru>.
@@ -537,7 +551,7 @@ extension on TranslationsRu {
 			'nativePackage' => 'Обычный пакет',
 			'newFolder' => 'Новая папка',
 			'newSigningKey' => 'Новый ключ подписи',
-			'newVersionsAreDownloadedAndInstalledWithout' => 'Новые версии скачиваются и устанавливаются без установщика',
+			'newVersionsAreDownloadedAndInstalledWithout' => 'SMPico спрашивает перед загрузкой и установкой новой версии',
 			'noDeviceConnected' => 'Устройство не подключено',
 			'noDescription' => 'Нет описания',
 			'noDownloadLinksOpenThePostIn' => 'Ссылок на скачивание нет — откройте пост в Telegram',
@@ -731,6 +745,20 @@ extension on TranslationsRu {
 			'androidDataCacheUnavailable' => 'Android не позволяет SMPico копировать файлы в Android/data на этой системе. Установите версию с OBB или скопируйте данные другим способом.',
 			'selectAPKArchiveOrFolder' => 'Выберите APK, архив или папку',
 			'useChooseFilesButtons' => 'Используйте кнопки выбора файлов или папки выше',
+			'later' => 'Позже',
+			'viewRelease' => 'Открыть релиз',
+			'updateReady' => 'Обновление готово',
+			'downloadingUpdate' => 'Загрузка обновления',
+			'installingUpdate' => 'Установка обновления',
+			'updateFailed' => 'Ошибка обновления',
+			'updateDownloadProgress' => ({required Object arg1}) => 'Загрузка обновления: ${arg1}%',
+			'updateReadyBody' => 'Обновление готово. Установить его сейчас?',
+			'updateInstallingBody' => 'Обновление подготавливается. Не закрывайте SMPico.',
+			'updateNoAsset' => 'Для этой платформы пока нет пакета обновления. Его можно скачать вручную на странице релиза.',
+			'updateAutomaticUnavailable' => 'Автоматическое обновление недоступно для этой папки установки. Обновление можно скачать вручную на странице релиза.',
+			'updateChecksumMismatch' => 'Загруженное обновление не совпало с контрольной суммой. Попробуйте скачать его ещё раз.',
+			'updateAvailableBody' => 'Скачать и установить сейчас? На компьютере SMPico закроется для установки и откроется снова.',
+			'installUpdate' => 'Установить обновление',
 			_ => null,
 		};
 	}
