@@ -4,10 +4,12 @@ import 'package:window_manager/window_manager.dart';
 import 'core/adb.dart';
 import 'core/downloads.dart';
 import 'core/installer.dart';
+import 'core/updater.dart';
 import 'i18n.dart';
 import 'settings.dart';
 import 'theme.dart';
 import 'widgets/sidebar.dart';
+import 'widgets/update_dialog.dart';
 import 'widgets/welcome.dart';
 import 'pages/device_page.dart';
 import 'pages/install_page.dart';
@@ -44,19 +46,44 @@ class MainWindow extends StatefulWidget {
 class _MainWindowState extends State<MainWindow> {
   int _page = 0;
   bool _welcomeShown = false;
+  bool _updateDialogShown = false;
+  String? _promptedUpdate;
 
   @override
   void initState() {
     super.initState();
     I18n.instance.addListener(_rebuild);
+    Updater.instance.addListener(_updateAvailable);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!Settings.instance.get('welcome_accepted', false)) {
         _showWelcome();
       }
+      _updateAvailable();
     });
   }
 
   void _rebuild() => setState(() {});
+
+  void _updateAvailable() {
+    final update = Updater.instance.available;
+    if (Updater.instance.stage != UpdateStage.available || update == null) {
+      return;
+    }
+    if (_promptedUpdate == update.version) return;
+    _showUpdateDialog(update.version);
+  }
+
+  Future<void> _showUpdateDialog(String version) async {
+    if (_updateDialogShown || !mounted) return;
+    if (!Settings.instance.get('welcome_accepted', false)) return;
+    _promptedUpdate = version;
+    _updateDialogShown = true;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => const UpdateDialog(),
+    );
+    _updateDialogShown = false;
+  }
 
   Future<void> _showWelcome() async {
     if (_welcomeShown) return;
@@ -68,6 +95,7 @@ class _MainWindowState extends State<MainWindow> {
     );
     if (accepted == true) {
       await Settings.instance.set('welcome_accepted', true);
+      _updateAvailable();
     } else {
       _welcomeShown = false;
     }
@@ -76,6 +104,7 @@ class _MainWindowState extends State<MainWindow> {
   @override
   void dispose() {
     I18n.instance.removeListener(_rebuild);
+    Updater.instance.removeListener(_updateAvailable);
     super.dispose();
   }
 

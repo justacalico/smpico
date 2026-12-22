@@ -477,8 +477,8 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// en: 'New signing key'
 	String get newSigningKey => 'New signing key';
 
-	/// en: 'New versions are downloaded and installed without the setup'
-	String get newVersionsAreDownloadedAndInstalledWithout => 'New versions are downloaded and installed without the setup';
+	/// en: 'SMPico asks before downloading and installing a new version'
+	String get newVersionsAreDownloadedAndInstalledWithout => 'SMPico asks before downloading and installing a new version';
 
 	/// en: 'No Device Connected'
 	String get noDeviceConnected => 'No Device Connected';
@@ -1061,6 +1061,48 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	/// en: 'Use the Choose files or Choose folder buttons above'
 	String get useChooseFilesButtons => 'Use the Choose files or Choose folder buttons above';
+
+	/// en: 'Later'
+	String get later => 'Later';
+
+	/// en: 'View release'
+	String get viewRelease => 'View release';
+
+	/// en: 'Update ready'
+	String get updateReady => 'Update ready';
+
+	/// en: 'Downloading update'
+	String get downloadingUpdate => 'Downloading update';
+
+	/// en: 'Installing update'
+	String get installingUpdate => 'Installing update';
+
+	/// en: 'Update failed'
+	String get updateFailed => 'Update failed';
+
+	/// en: 'Downloading update: {arg1}%'
+	String updateDownloadProgress({required Object arg1}) => 'Downloading update: ${arg1}%';
+
+	/// en: 'The update is ready. Install it now?'
+	String get updateReadyBody => 'The update is ready. Install it now?';
+
+	/// en: 'The update is being prepared. Keep SMPico open.'
+	String get updateInstallingBody => 'The update is being prepared. Keep SMPico open.';
+
+	/// en: 'No update package is available for this platform yet. You can download it manually from the release page.'
+	String get updateNoAsset => 'No update package is available for this platform yet. You can download it manually from the release page.';
+
+	/// en: 'Automatic updating is not available for this installation folder. You can download the update manually from the release page.'
+	String get updateAutomaticUnavailable => 'Automatic updating is not available for this installation folder. You can download the update manually from the release page.';
+
+	/// en: 'The downloaded update did not match its checksum. Try downloading it again.'
+	String get updateChecksumMismatch => 'The downloaded update did not match its checksum. Try downloading it again.';
+
+	/// en: 'Download and install it now? On desktop, SMPico closes to apply the update and opens again when finished.'
+	String get updateAvailableBody => 'Download and install it now? On desktop, SMPico closes to apply the update and opens again when finished.';
+
+	/// en: 'Install update'
+	String get installUpdate => 'Install update';
 }
 
 /// The flat map containing all translations for locale <en>.
@@ -1216,7 +1258,7 @@ extension on Translations {
 			'nativePackage' => 'Native package',
 			'newFolder' => 'New folder',
 			'newSigningKey' => 'New signing key',
-			'newVersionsAreDownloadedAndInstalledWithout' => 'New versions are downloaded and installed without the setup',
+			'newVersionsAreDownloadedAndInstalledWithout' => 'SMPico asks before downloading and installing a new version',
 			'noDeviceConnected' => 'No Device Connected',
 			'noDescription' => 'No description',
 			'noDownloadLinksOpenThePostIn' => 'No download links — open the post in Telegram',
@@ -1410,6 +1452,20 @@ extension on Translations {
 			'androidDataCacheUnavailable' => 'Android does not allow SMPico to copy files into Android/data on this system. Install a version that uses OBB, or copy the data files with another tool.',
 			'selectAPKArchiveOrFolder' => 'Choose an APK, archive or folder',
 			'useChooseFilesButtons' => 'Use the Choose files or Choose folder buttons above',
+			'later' => 'Later',
+			'viewRelease' => 'View release',
+			'updateReady' => 'Update ready',
+			'downloadingUpdate' => 'Downloading update',
+			'installingUpdate' => 'Installing update',
+			'updateFailed' => 'Update failed',
+			'updateDownloadProgress' => ({required Object arg1}) => 'Downloading update: ${arg1}%',
+			'updateReadyBody' => 'The update is ready. Install it now?',
+			'updateInstallingBody' => 'The update is being prepared. Keep SMPico open.',
+			'updateNoAsset' => 'No update package is available for this platform yet. You can download it manually from the release page.',
+			'updateAutomaticUnavailable' => 'Automatic updating is not available for this installation folder. You can download the update manually from the release page.',
+			'updateChecksumMismatch' => 'The downloaded update did not match its checksum. Try downloading it again.',
+			'updateAvailableBody' => 'Download and install it now? On desktop, SMPico closes to apply the update and opens again when finished.',
+			'installUpdate' => 'Install update',
 			_ => null,
 		};
 	}
