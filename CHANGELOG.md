@@ -2,6 +2,10 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v1.3.1 - 2027-01-01
+
+- - -
+
 ## v1.3.0 - 2026-12-22
 #### Features
 - 更换 SMPico 图标 - (c3fae61) - HttpAnimations
