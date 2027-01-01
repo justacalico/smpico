@@ -139,6 +139,7 @@ class MainActivity : FlutterActivity() {
             "firmware" to Build.DISPLAY,
             "displayId" to Build.DISPLAY,
             "matrixVersion" to matrixVersion,
+            "androidRelease" to Build.VERSION.RELEASE,
             "batteryPct" to if (level >= 0 && scale > 0) level * 100 / scale else -1,
             "charging" to (status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL),
             "freeBytes" to storage.availableBytes,

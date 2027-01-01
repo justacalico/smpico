@@ -25,6 +25,12 @@ bool isSignatureConflict(String installResult) {
       s.contains('INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES');
 }
 
+bool isPackageManagerCrash(String installResult) {
+  final s = installResult.toLowerCase();
+  return s.contains('failure calling service package: broken pipe') ||
+      s.contains("can't find service: package");
+}
+
 class InstallOptions {
   InstallMethod method;
   String packageSuffix;
@@ -302,6 +308,24 @@ class Installer extends ChangeNotifier {
         if (_checkCancelled(job)) return;
       }
 
+      var packageName = job.apkInfo?.package ?? '';
+      if (method == InstallMethod.repack &&
+          job.options.packageSuffix.isNotEmpty &&
+          packageName.isNotEmpty) {
+        packageName = '$packageName.${job.options.packageSuffix}';
+      }
+      var alreadyInstalled = false;
+      if (packageName.isNotEmpty) {
+        try {
+          alreadyInstalled =
+              await Adb.instance.packageApkPath(packageName) != null;
+        } catch (_) {}
+      }
+      if (Devices.instance.info?.matrixAndroid10InstallBug == true &&
+          !alreadyInstalled) {
+        throw StateError(t.matrixAndroid10BlocksNewInstalls);
+      }
+
       var apkToInstall = src;
 
       // ---- repack ----
@@ -328,7 +352,7 @@ class Installer extends ChangeNotifier {
         grantAll: true,
       );
       job.addLog(res);
-      final installedPackage = job.apkInfo?.package ?? '';
+      final installedPackage = packageName;
       if (!res.contains('Success') &&
           isSignatureConflict(res) &&
           installedPackage.isNotEmpty) {
@@ -346,6 +370,10 @@ class Installer extends ChangeNotifier {
         job.addLog(res);
       }
       if (!res.contains('Success')) {
+        if (isPackageManagerCrash(res) &&
+            Devices.instance.info?.matrixAndroid10InstallBug == true) {
+          throw StateError(t.matrixAndroid10BlocksNewInstalls);
+        }
         throw StateError('Install error: $res');
       }
 

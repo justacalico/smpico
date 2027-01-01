@@ -172,6 +172,7 @@ class TranslationsZhCn with BaseTranslations<AppLocale, Translations> implements
 	@override String get loadingPackages => '正在加载软件包…';
 	@override String get loadingTheCatalog => '正在加载目录…';
 	@override String get manual => '手动';
+	@override String get matrixAndroid10BlocksNewInstalls => 'Matrix 9.9.9 会在 Android 10 安装新应用时导致软件包管理器崩溃。请先修复或更新 Matrix 系统补丁，然后再试。';
 	@override String get max => '最大';
 	@override String get maximumSideOfThePictureInPixels => '画面最大边长（像素）。越低 — 在性能较弱的电脑和数据线下越流畅';
 	@override String get min => '最小';
@@ -537,6 +538,7 @@ extension on TranslationsZhCn {
 			'loadingPackages' => '正在加载软件包…',
 			'loadingTheCatalog' => '正在加载目录…',
 			'manual' => '手动',
+			'matrixAndroid10BlocksNewInstalls' => 'Matrix 9.9.9 会在 Android 10 安装新应用时导致软件包管理器崩溃。请先修复或更新 Matrix 系统补丁，然后再试。',
 			'max' => '最大',
 			'maximumSideOfThePictureInPixels' => '画面最大边长（像素）。越低 — 在性能较弱的电脑和数据线下越流畅',
 			'min' => '最小',

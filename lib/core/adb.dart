@@ -113,6 +113,7 @@ class DeviceInfo {
   String displayId;
   String oemState;
   String matrixVersion;
+  String androidRelease;
   int batteryPct;
   bool charging;
   int freeBytes;
@@ -130,6 +131,7 @@ class DeviceInfo {
     this.displayId = '',
     this.oemState = '',
     this.matrixVersion = '',
+    this.androidRelease = '',
     this.batteryPct = -1,
     this.charging = false,
     this.freeBytes = 0,
@@ -142,6 +144,8 @@ class DeviceInfo {
   static const matrixPackage = 'com.bytedance.pico.matrix';
 
   bool get matrixCracked => matrixVersion.startsWith('9.9.9');
+  bool get matrixAndroid10InstallBug =>
+      matrixCracked && androidRelease.startsWith('10');
   bool get isPhoenixOvs =>
       model.toLowerCase().contains('phoenix') ||
       product.toLowerCase().contains('phoenix');
@@ -391,7 +395,23 @@ class Adb {
       return '${res['message'] ?? 'Install failed'}';
     }
     const tmp = '/data/local/tmp/_smpico_install.apk';
-    await push(localApk, tmp, timeout: const Duration(minutes: 10));
+    final pushed = await push(
+      localApk,
+      tmp,
+      timeout: const Duration(minutes: 10),
+    );
+    if (pushed.exitCode != 0) {
+      final error = '${pushed.stderr}'.trim();
+      return 'adb push failed: $error';
+    }
+    final localSize = await File(localApk).length();
+    final remoteSize = int.tryParse(
+      (await shell('stat -c %s ${shellQuote(tmp)}')).trim(),
+    );
+    if (remoteSize != localSize) {
+      await shell('rm -f ${shellQuote(tmp)}');
+      return 'adb push incomplete: $remoteSize of $localSize bytes';
+    }
     var cmd = 'pm install -r';
     if (grantAll) cmd += ' -g';
     if (installer != null) cmd += ' -i ${shellQuote(installer)}';
@@ -462,6 +482,7 @@ class Adb {
       d.displayId = '${native['displayId'] ?? ''}';
       d.oemState = '';
       d.matrixVersion = '${native['matrixVersion'] ?? ''}';
+      d.androidRelease = '${native['androidRelease'] ?? ''}';
       d.batteryPct = (native['batteryPct'] as num?)?.round() ?? -1;
       d.charging = native['charging'] == true;
       d.freeBytes = (native['freeBytes'] as num?)?.round() ?? 0;
@@ -478,6 +499,7 @@ class Adb {
     d.displayId = await getProp('ro.build.display.id');
     d.oemState = await getProp('ro.oem.state');
     d.matrixVersion = await packageVersion(DeviceInfo.matrixPackage);
+    d.androidRelease = await getProp('ro.build.version.release');
     d.batteryPct = await batteryPct();
     d.charging = await charging();
     final mem = await freeMem();

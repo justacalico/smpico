@@ -444,6 +444,9 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// en: 'Manual'
 	String get manual => 'Manual';
 
+	/// en: 'Matrix 9.9.9 on Android 10 crashes the package manager when a new app is installed. Repair or update the Matrix system patch, then try again.'
+	String get matrixAndroid10BlocksNewInstalls => 'Matrix 9.9.9 on Android 10 crashes the package manager when a new app is installed. Repair or update the Matrix system patch, then try again.';
+
 	/// en: 'Max'
 	String get max => 'Max';
 
@@ -1247,6 +1250,7 @@ extension on Translations {
 			'loadingPackages' => 'Loading packages…',
 			'loadingTheCatalog' => 'Loading the catalog…',
 			'manual' => 'Manual',
+			'matrixAndroid10BlocksNewInstalls' => 'Matrix 9.9.9 on Android 10 crashes the package manager when a new app is installed. Repair or update the Matrix system patch, then try again.',
 			'max' => 'Max',
 			'maximumSideOfThePictureInPixels' => 'Maximum side of the picture in pixels. Lower — smoother on weak PCs and cables',
 			'min' => 'Min',
