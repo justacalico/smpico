@@ -172,6 +172,7 @@ class TranslationsRu with BaseTranslations<AppLocale, Translations> implements T
 	@override String get loadingPackages => 'Загрузка пакетов…';
 	@override String get loadingTheCatalog => 'Загружаю каталог…';
 	@override String get manual => 'Вручную';
+	@override String get matrixAndroid10BlocksNewInstalls => 'Matrix 9.9.9 на Android 10 вызывает сбой менеджера пакетов при установке нового приложения. Исправьте или обновите системный патч Matrix, затем повторите попытку.';
 	@override String get max => 'Макс.';
 	@override String get maximumSideOfThePictureInPixels => 'Наибольшая сторона картинки в пикселях. Меньше — плавнее на слабых ПК и кабелях';
 	@override String get min => 'Мин';
@@ -540,6 +541,7 @@ extension on TranslationsRu {
 			'loadingPackages' => 'Загрузка пакетов…',
 			'loadingTheCatalog' => 'Загружаю каталог…',
 			'manual' => 'Вручную',
+			'matrixAndroid10BlocksNewInstalls' => 'Matrix 9.9.9 на Android 10 вызывает сбой менеджера пакетов при установке нового приложения. Исправьте или обновите системный патч Matrix, затем повторите попытку.',
 			'max' => 'Макс.',
 			'maximumSideOfThePictureInPixels' => 'Наибольшая сторона картинки в пикселях. Меньше — плавнее на слабых ПК и кабелях',
 			'min' => 'Мин',
